@@ -1,0 +1,3267 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>WeaknessFinder</title>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700;800&family=Montserrat:wght@700;800&display=swap" rel="stylesheet">
+<style>
+  :root {
+    --bg: #0d0e11;
+    --surface: #161921;
+    --card: #1E2330;
+    --border: #2A2F3E;
+    --accent: #4FC8A0;
+    --accent2: #F5A623;
+    --accent3: #E85D75;
+    --text: #EEF0F6;
+    --muted: #7A8099;
+    --radius: 16px;
+  }
+
+  * { margin:0; padding:0; box-sizing:border-box; }
+
+  html, body {
+    height: 100%;
+    overflow: hidden;
+    background: #000;
+    font-family: 'DM Sans', sans-serif;
+    color: var(--text);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+  }
+
+  /* ── PHONE SHELL ── */
+  .phone {
+    width: min(390px, 100vw);
+    height: min(844px, 100vh);
+    border-radius: clamp(0px, 4vw, 44px);
+    border: clamp(0px, 1vw, 8px) solid #2a2d34;
+    background: var(--surface);
+    position: relative;
+    overflow: hidden;
+    box-shadow: 0 40px 80px rgba(0,0,0,.7);
+    flex-shrink: 0;
+  }
+
+  @media (max-width: 400px) {
+    .phone {
+      border-radius: 0;
+      border: none;
+      width: 100vw;
+      height: 100vh;
+      box-shadow: none;
+    }
+    .notch { display: none; }
+  }
+
+  /* ── SCREENS ── */
+  .screen {
+  position: absolute;
+  inset: 0;
+  overflow-y: auto;
+  overflow-x: hidden;
+  display: flex;          /* laging flex, hindi tinatanggal sa DOM */
+  flex-direction: column;
+  scrollbar-width: none;
+  background: var(--surface);
+
+  /* SMOOTH TRANSITION — dito ang luma mong display:none ay pinapaltan */
+  opacity: 0;
+  visibility: hidden;
+  pointer-events: none;
+  transform: translateY(12px);
+  transition: opacity 0.28s cubic-bezier(0.22,1,0.36,1),
+              transform 0.28s cubic-bezier(0.22,1,0.36,1),
+              visibility 0.28s;
+}
+.screen::-webkit-scrollbar { display: none; }
+
+.screen.active {
+  display: flex;         /* existing mo, okay lang panatilihin */
+  opacity: 1;
+  visibility: visible;
+  pointer-events: auto;
+  transform: translateY(0);
+  /* TANGGALIN mo yung: animation: fadeUp ... */
+}
+  .screen-content {
+    padding: 50px 20px 100px;
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+  }
+
+  /* ── BUTTONS ── */
+  .btn {
+    padding: 14px 24px; border-radius: 50px; border: none; cursor: pointer;
+    font-family: 'Syne', sans-serif; font-size: 14px; font-weight: 700;
+    letter-spacing: .4px; transition: all .2s;
+    display: inline-flex; align-items: center; justify-content: center; gap: 8px;
+    flex-shrink: 0;
+  }
+  .btn-primary { background: var(--accent); color: #0D0F14; }
+  .btn-primary:hover { background: #6EDDB5; transform: translateY(-1px); box-shadow: 0 8px 24px rgba(79,200,160,.3); }
+  .btn-primary:disabled { background: var(--border); color: var(--muted); cursor: not-allowed; box-shadow: none; transform: none; }
+  .btn-secondary { background: var(--card); color: var(--text); border: 1px solid var(--border); }
+  .btn-secondary:hover { border-color: var(--accent); color: var(--accent); }
+  .btn-full { width: 100%; }
+  .btn-danger { background: #ff4d4d; color: #fff; }
+
+  /* ── CHIPS ── */
+  .chip {
+    display: inline-flex; align-items: center; gap: 6px;
+    padding: 6px 14px; border-radius: 50px; font-size: 12px; font-weight: 500;
+    border: 1px solid var(--border); background: var(--card); cursor: pointer;
+    transition: all .2s; white-space: nowrap;
+  }
+  .chip.selected { border-color: var(--accent); background: rgba(79,200,160,.12); color: var(--accent); }
+  .chips-row { display: flex; flex-wrap: wrap; gap: 8px; }
+
+  /* ── FORM ── */
+  .form-group { display: flex; flex-direction: column; gap: 6px; }
+  .form-label { font-size: 11px; font-weight: 600; color: var(--muted); letter-spacing: .6px; text-transform: uppercase; }
+  .form-input {
+    background: var(--card); border: 1px solid var(--border); border-radius: 12px;
+    padding: 12px 16px; color: var(--text); font-family: 'DM Sans', sans-serif;
+    font-size: 14px; outline: none; transition: border .2s; width: 100%;
+  }
+  .form-input:focus { border-color: var(--accent); }
+  select.form-input { appearance: none; cursor: pointer; }
+  input::-webkit-outer-spin-button,
+  input::-webkit-inner-spin-button { -webkit-appearance: none; }
+  input[type=number] { -moz-appearance: textfield; }
+
+  /* ── TOP BAR ── */
+  .top-bar {
+    display: flex; align-items: center; gap: 12px;
+    padding: 44px 20px 14px;
+    position: sticky; top: 0;
+    background: var(--surface); z-index: 50;
+    border-bottom: 1px solid var(--border);
+    flex-shrink: 0;
+  }
+  .back-btn {
+    width: 36px; height: 36px; border-radius: 10px; border: 1px solid var(--border);
+    background: var(--card); cursor: pointer;
+    display: flex; align-items: center; justify-content: center;
+    font-size: 16px; transition: all .2s; color: var(--text); flex-shrink: 0;
+  }
+  .back-btn:hover { border-color: var(--accent); color: var(--accent); }
+  .bar-title { font-family: 'Syne', sans-serif; font-size: 15px; font-weight: 700; }
+
+  /* ── SECTION TYPOGRAPHY ── */
+  .section-title { font-family: 'Syne', sans-serif; font-size: 20px; font-weight: 800; letter-spacing: -.3px; }
+  .section-sub { font-size: 13px; color: var(--muted); margin-top: 4px; line-height: 1.5; }
+
+  #s-login .section-title,
+#s-signup .section-title {
+  margin-top: 55px;
+}
+  /* ── BOTTOM NAV — flat, theme-matched floating pill (lives outside .screen so it never rides the slide-transition) ── */
+  .bottom-nav {
+    position: absolute;
+    left: 50%;
+    bottom: 22px;
+    transform: translateX(-50%);
+    width: auto;
+    min-width: 320px;
+    display: flex; justify-content: space-evenly; align-items: center;
+    gap: 34px;
+    padding: 18px 40px;
+    border-radius: 999px;
+    background: var(--card);
+    border: 1px solid var(--border);
+    box-shadow: 0 14px 38px rgba(0,0,0,.42), 0 2px 10px rgba(0,0,0,.28);
+    z-index: 100;
+    transition: opacity .2s, visibility .2s;
+  }
+  .bottom-nav.hidden { opacity: 0; visibility: hidden; pointer-events: none; }
+  .nav-item {
+    background: none; border: none; cursor: pointer;
+    display: flex; align-items: center; justify-content: center;
+    width: 34px; height: 34px;
+    color: var(--muted);
+    transition: color .2s, transform .15s;
+  }
+  .nav-item svg { width: 30px; height: 30px; display: block; }
+  .nav-item:active { transform: scale(.88); }
+  .nav-item.active { color: var(--accent); }
+
+  /* ══════════════════════════════════
+     SPLASH
+  ══════════════════════════════════ */
+  #s-splash {
+    background:
+      radial-gradient(ellipse at 30% 20%, rgba(79,200,160,.15) 0%, transparent 60%),
+      radial-gradient(ellipse at 80% 80%, rgba(232,93,117,.1) 0%, transparent 50%),
+      var(--bg);
+    align-items: center; justify-content: center;
+  }
+  .splash-inner {
+    text-align: center; padding: 40px 32px;
+    display: flex; flex-direction: column; align-items: center; gap: 22px;
+  }
+  .splash-logo {
+    width: 82px; height: 82px; border-radius: 24px;
+    background: linear-gradient(135deg, var(--accent), #2AA87A);
+    display: flex; align-items: center; justify-content: center;
+    font-size: 34px; box-shadow: 0 0 40px rgba(79,200,160,.4);
+  }
+  .splash-title { font-family: 'Syne', sans-serif; font-size: 34px; font-weight: 800; letter-spacing: -1px; line-height: 1.1; }
+  .splash-title span { color: var(--accent); }
+  .splash-sub { font-size: 14px; color: var(--muted); line-height: 1.6; max-width: 260px; }
+  .splash-badges { display: flex; gap: 8px; flex-wrap: wrap; justify-content: center; }
+  .badge { padding: 5px 12px; border-radius: 50px; font-size: 11px; font-weight: 500; border: 1px solid var(--border); color: var(--muted); }
+  .splash-version { font-size: 10px; color: var(--muted); letter-spacing: .5px; opacity: .7; }
+
+  /* ══════════════════════════════════
+     LOG IN / SIGN UP
+  ══════════════════════════════════ */
+  .auth-wrap { flex: 1; display: flex; flex-direction: column; gap: 14px; padding: 0 20px 32px; }
+  .divider { display: flex; align-items: center; gap: 12px; margin: 6px 0; }
+  .divider::before, .divider::after { content: ''; flex: 1; height: 1px; background: var(--border); }
+  .divider span { font-size: 11px; color: var(--muted); letter-spacing: 1px; }
+  .google-btn img { width: 18px; }
+
+  /* ══════════════════════════════════
+     LOADER
+  ══════════════════════════════════ */
+  #s-loader {
+    align-items: center; justify-content: center;
+    flex-direction: column; gap: 18px;
+    background: var(--bg);
+  }
+  .banter-loader { display: grid; grid-template-columns: repeat(3,22px); grid-template-rows: repeat(3,22px); gap: 5px; }
+  .banter-loader__box { background: var(--accent); border-radius: 4px; animation: banter 1.2s infinite ease-in-out; }
+  .banter-loader__box:nth-child(1){animation-delay:0s}   .banter-loader__box:nth-child(2){animation-delay:.1s}
+  .banter-loader__box:nth-child(3){animation-delay:.2s}  .banter-loader__box:nth-child(4){animation-delay:.1s}
+  .banter-loader__box:nth-child(5){animation-delay:.2s}  .banter-loader__box:nth-child(6){animation-delay:.3s}
+  .banter-loader__box:nth-child(7){animation-delay:.2s}  .banter-loader__box:nth-child(8){animation-delay:.3s}
+  .banter-loader__box:nth-child(9){animation-delay:.4s}
+  @keyframes banter { 0%,100%{opacity:1;transform:scale(1)} 50%{opacity:.2;transform:scale(.6)} }
+
+  /* ══════════════════════════════════
+     PROFILE SETUP
+  ══════════════════════════════════ */
+  .step-indicator { display: flex; gap: 6px; justify-content: center; padding: 6px 0; }
+  .step-dot { width: 6px; height: 6px; border-radius: 50%; background: var(--border); transition: all .3s; }
+  .step-dot.done { background: var(--accent); width: 20px; border-radius: 3px; }
+  .step-dot.active { background: var(--accent); box-shadow: 0 0 8px var(--accent); }
+  .health-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+  .health-card {
+    background: var(--card); border: 1px solid var(--border); border-radius: 12px;
+    padding: 12px; cursor: pointer; transition: all .2s; text-align: center;
+  }
+  .health-card:hover { border-color: var(--muted); }
+  .health-card.selected { border-color: var(--accent); background: rgba(79,200,160,.08); }
+  .health-card .icon { font-size: 22px; margin-bottom: 4px; }
+  .health-card .label { font-size: 12px; color: var(--muted); }
+  .health-card.selected .label { color: var(--accent); }
+  .profile-grid-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+  .locked-section { opacity: .5; pointer-events: none; transition: .3s; display: flex; flex-direction: column; gap: 14px; }
+  .locked-section.unlocked { opacity: 1; pointer-events: auto; }
+
+  /* ══════════════════════════════════
+     HOME DASHBOARD
+  ══════════════════════════════════ */
+  #s-home {
+    overflow: hidden;
+    display: none;
+    flex-direction: column;
+  }
+  #s-home.active { display: flex; }
+
+  .home-inner {
+    flex: 1;
+    min-height: 0;
+    overflow-y: auto;
+    overflow-x: hidden;
+    padding: 44px 20px 100px;
+    display: block;        /* ← ito ang key fix, hindi flex */
+    scrollbar-width: none;
+}
+  .home-inner::-webkit-scrollbar { display: none; }
+
+  .home-header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 16px; }
+  .home-header h1 { font-family: 'Syne', sans-serif; font-size: 20px; font-weight: 800; }
+  .home-header p { font-size: 13px; color: var(--muted); }
+  .avatar-btn {
+    width: 42px; height: 42px; border-radius: 50%;
+    background: linear-gradient(135deg, var(--accent), #2AA87A);
+    display: flex; align-items: center; justify-content: center;
+    font-family: 'Syne', sans-serif; font-size: 16px; font-weight: 800; color: #0D0F14;
+    border: none; cursor: pointer; transition: .2s;
+    overflow: hidden;
+  }
+  .avatar-btn:hover { transform: scale(1.05); }
+
+  /* Slider */
+  .slider-wrap {
+    border-radius: 20px;
+    overflow: hidden;
+    background: transparent; /* Alisin ang dark background */
+    border: none;             /* Alisin ang border */
+    position: relative;       /* Para ma-position ang dots sa loob */
+    margin-top: 16px;      /* ← dagdag */
+    margin-bottom: 18px;   /* ← dagdag */
+    
+}
+  .slider-track { display: flex; transition: transform .5s cubic-bezier(.25,.46,.45,.94); }
+  .slide-card { 
+  min-width: 100%; 
+  padding: 22px; 
+  display: flex; 
+  flex-direction: column; 
+  gap: 10px;
+  position: relative; /* CRITICAL para sa overlay[cite: 1, 3] */
+  background-size: cover;
+  background-position: center;
+  z-index: 1;
+  overflow: hidden;
+}
+
+/* Dagdag mo ito para sa madilim na effect sa background */
+.slide-card::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(to right, rgba(15, 18, 21, 0.9), rgba(15, 18, 21, 0.3));
+  z-index: -1;
+}
+  .slide-label { font-size: 10px; letter-spacing: 2px; color: var(--accent); font-weight: 700; }
+  .slide-title { font-family: 'Syne', sans-serif; font-size: 18px; font-weight: 800; }
+  .slide-desc { font-size: 12px; color: var(--muted); line-height: 1.5; }
+  .slide-btn {
+    align-self: flex-start; padding: 9px 18px; border-radius: 50px; border: none;
+    cursor: pointer; background: var(--accent); color: #0D0F14;
+    font-family: 'Syne', sans-serif; font-size: 12px; font-weight: 700; transition: .2s;
+  }
+  .slide-btn:hover { background: #6EDDB5; }
+  .slider-dots { display: flex; gap: 6px; justify-content: center; padding: 10px 0; }
+  .s-dot { width: 6px; height: 6px; border-radius: 50%; background: var(--border); transition: .3s; cursor: pointer; }
+  .s-dot.active { background: var(--accent); width: 18px; border-radius: 3px; }
+
+  /* Chart */
+  .chart-card { background: var(--card); border: 1px solid var(--border); border-radius: 16px; padding: 18px; flex-shrink: 0;  margin-bottom: 18px; }
+  .chart-title { font-family: 'Syne', sans-serif; font-size: 13px; font-weight: 700; margin-bottom: 16px; color: var(--muted); text-transform: uppercase; letter-spacing: .5px; }
+  .bar-chart { display: flex; justify-content: space-between; align-items: flex-end; height: 120px; gap: 8px; }
+  .bar-group { display: flex; flex-direction: column; align-items: center; gap: 6px; flex: 1; }
+  .bar-fill {
+    width: 100%; background: linear-gradient(to top, var(--card), var(--accent));
+    border-radius: 6px; position: relative; height: 0;
+    transition: height 1.4s cubic-bezier(.34,1.56,.64,1);
+    min-height: 4px;
+  }
+  .bar-fill.orange { background: linear-gradient(to top, var(--card), var(--accent2)); }
+  .bar-fill.red    { background: linear-gradient(to top, var(--card), var(--accent3)); }
+  .bar-pct { position: absolute; top: -18px; left: 50%; transform: translateX(-50%); font-size: 9px; color: var(--accent); font-weight: 700; white-space: nowrap; }
+  .bar-fill.orange .bar-pct { color: var(--accent2); }
+  .bar-fill.red    .bar-pct { color: var(--accent3); }
+  .bar-lbl { font-size: 10px; color: var(--muted); text-align: center; }
+  .empty-chart { text-align: center; color: var(--muted); font-size: 12px; padding: 20px 0; }
+
+  /* Recent */
+  .section-head { font-family: 'Syne', sans-serif; font-size: 13px; font-weight: 700; text-transform: uppercase; letter-spacing: .5px; color: var(--muted); }
+  .recent-card {
+    background: var(--card); border: 1px solid var(--border); border-radius: 14px;
+    padding: 14px 16px; display: flex; align-items: center; gap: 12px; box-shadow: 0 2px 12px rgba(0,0,0,.3), 
+                0 0 0 1px rgba(79,200,160,.05);
+  }
+  .recent-icon { font-size: 24px; }
+  .recent-info { flex: 1; }
+  .recent-name { font-family: 'Syne', sans-serif; font-size: 14px; font-weight: 700; }
+  .recent-date { font-size: 11px; color: var(--muted); margin-top: 2px; }
+  .recent-score { font-family: 'Syne', sans-serif; font-size: 16px; font-weight: 800; color: var(--accent); }
+  .empty-state { text-align: center; color: var(--muted); font-size: 13px; padding: 16px; background: var(--card); border-radius: 14px; border: 1px dashed var(--border); }
+
+  /* ══════════════════════════════════
+     PROFILE PAGE
+  ══════════════════════════════════ */
+  #s-profile-page {
+    overflow: hidden;
+    display: none;
+    flex-direction: column;
+  }
+  #s-profile-page.active { display: flex; }
+
+ .profile-inner {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  overflow-x: hidden;
+  padding: 0 0 100px;
+  display: flex;
+  flex-direction: column;
+  scrollbar-width: none;
+}
+.profile-inner::-webkit-scrollbar { display: none; }
+  .profile-inner::-webkit-scrollbar { display: none; }
+
+  .profile-hero { text-align: center; padding: 10px 0 4px; }
+  .profile-avatar-lg {
+    width: 72px; height: 72px; border-radius: 50%;
+    background: linear-gradient(135deg, var(--accent), #2AA87A);
+    display: flex; align-items: center; justify-content: center;
+    font-family: 'Syne', sans-serif; font-size: 28px; font-weight: 800; color: #0D0F14;
+    margin: 0 auto 12px; overflow: hidden;
+  }
+  .profile-name { font-family: 'Syne', sans-serif; font-size: 20px; font-weight: 800; }
+  .profile-sub { font-size: 12px; color: var(--muted); margin-top: 4px; }
+  .info-table { background: var(--card); border: 1px solid var(--border); border-radius: 14px; overflow: hidden; }
+  .info-row { display: flex; justify-content: space-between; padding: 13px 16px; border-bottom: 1px solid var(--border); font-size: 13px; }
+  .info-row:last-child { border-bottom: none; }
+  .info-row span { color: var(--muted); }
+  .info-row strong { font-weight: 600; }
+
+  /* ══════════════════════════════════
+     ACTIVITY SELECTION
+  ══════════════════════════════════ */
+  .activity-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+  .activity-card {
+    background: var(--card); border: 2px solid var(--border); border-radius: 16px;
+    padding: 16px 12px; cursor: pointer; transition: all .25s; text-align: center;
+    display: flex; flex-direction: column; align-items: center; gap: 8px;
+  }
+  .activity-card:hover { transform: translateY(-2px); border-color: var(--muted); }
+  .activity-card.selected { border-color: var(--accent); background: rgba(79,200,160,.08); }
+  .activity-card .a-icon { font-size: 28px; }
+  .activity-card .a-name { font-family: 'Syne', sans-serif; font-size: 13px; font-weight: 700; }
+  .activity-card .a-tag { font-size: 10px; color: var(--muted); }
+  .activity-card.selected .a-name { color: var(--accent); }
+
+  /* ══════════════════════════════════
+     QUIZ
+  ══════════════════════════════════ */
+  .quiz-top { padding: 44px 20px 14px; position: sticky; top: 0; background: var(--surface); z-index: 50; border-bottom: 1px solid var(--border); flex-shrink: 0; }
+  .quiz-progress-bar { height: 4px; background: var(--border); border-radius: 2px; overflow: hidden; margin-top: 10px; }
+  .quiz-progress-fill { height: 100%; background: var(--accent); border-radius: 2px; transition: width .4s; }
+  .quiz-activity-tag {
+    display: inline-flex; align-items: center; gap: 6px; padding: 4px 10px;
+    background: rgba(79,200,160,.1); border: 1px solid rgba(79,200,160,.3);
+    border-radius: 50px; font-size: 11px; color: var(--accent);
+  }
+  .quiz-counter { font-size: 12px; color: var(--muted); }
+  .quiz-q { font-family: 'Syne', sans-serif; font-size: 17px; font-weight: 700; line-height: 1.4; }
+  .quiz-options { display: flex; flex-direction: column; gap: 8px; }
+  .quiz-option {
+    padding: 14px 16px; border-radius: 12px; border: 1px solid var(--border);
+    background: var(--card); cursor: pointer; transition: all .2s;
+    font-size: 14px; display: flex; align-items: center; gap: 12px;
+  }
+  .quiz-option:hover { border-color: var(--muted); }
+  .quiz-option.selected { border-color: var(--accent); background: rgba(79,200,160,.1); color: var(--accent); }
+  .opt-radio {
+    width: 18px; height: 18px; border-radius: 50%; border: 2px solid var(--border);
+    flex-shrink: 0; transition: all .2s; display: flex; align-items: center; justify-content: center;
+  }
+  .quiz-option.selected .opt-radio { border-color: var(--accent); background: var(--accent); }
+  .quiz-option.selected .opt-radio::after { content: ''; width: 6px; height: 6px; border-radius: 50%; background: #0D0F14; }
+  .q-list-item { font-size: 12px; padding: 8px 10px; border-radius: 8px; display: flex; gap: 8px; align-items: center; }
+
+  /* ══════════════════════════════════
+     RESULTS
+  ══════════════════════════════════ */
+  .result-hero { text-align: center; padding: 16px 0; }
+  .result-ring {
+    width: 140px; height: 140px; border-radius: 50%; margin: 0 auto 14px;
+    background: conic-gradient(var(--accent) 0% 72%, var(--border) 72% 100%);
+    display: flex; align-items: center; justify-content: center;
+    position: relative; box-shadow: 0 0 40px rgba(79,200,160,.2);
+  }
+  .result-ring::before { content: ''; position: absolute; inset: 10px; border-radius: 50%; background: var(--surface); }
+  .result-ring-text { position: relative; z-index: 1; text-align: center; }
+  .result-pct { font-family: 'Syne', sans-serif; font-size: 36px; font-weight: 800; color: var(--accent); }
+  .result-label { font-size: 10px; color: var(--muted); }
+  .result-verdict { font-family: 'Syne', sans-serif; font-size: 20px; font-weight: 800; margin-bottom: 4px; }
+  .result-verdict.good { color: var(--accent); }
+  .result-verdict.warn { color: var(--accent2); }
+  .result-verdict.bad  { color: var(--accent3); }
+  .stats-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+  .stat-card { background: var(--card); border: 1px solid var(--border); border-radius: 12px; padding: 12px; text-align: center; }
+  .stat-val { font-family: 'Syne', sans-serif; font-size: 20px; font-weight: 800; }
+  .stat-val.green  { color: var(--accent); }
+  .stat-val.orange { color: var(--accent2); }
+  .stat-val.red    { color: var(--accent3); }
+  .stat-name { font-size: 11px; color: var(--muted); margin-top: 2px; }
+  .flag-list { display: flex; flex-direction: column; gap: 6px; }
+  .flag-item {
+    display: flex; align-items: flex-start; gap: 10px; padding: 10px 12px;
+    background: var(--card); border-radius: 10px; font-size: 12px; line-height: 1.4;
+  }
+  .flag-icon { font-size: 14px; flex-shrink: 0; margin-top: 1px; }
+
+  /* ══════════════════════════════════
+     ALTERNATIVES
+  ══════════════════════════════════ */
+  .alt-card {
+    background: var(--card); border: 1px solid var(--border); border-radius: 16px;
+    padding: 16px; display: flex; align-items: center; gap: 14px; cursor: pointer; transition: all .2s;
+  }
+  .alt-card:hover { border-color: var(--accent); transform: translateX(4px); }
+  .alt-icon-wrap { width: 52px; height: 52px; border-radius: 14px; flex-shrink: 0; display: flex; align-items: center; justify-content: center; font-size: 24px; }
+  .alt-info { flex: 1; }
+  .alt-name { font-family: 'Syne', sans-serif; font-size: 15px; font-weight: 700; }
+  .alt-reason { font-size: 12px; color: var(--muted); margin-top: 3px; line-height: 1.4; }
+  .alt-score { font-family: 'Syne', sans-serif; font-size: 16px; font-weight: 800; }
+  .match-bar { height: 4px; background: var(--border); border-radius: 2px; overflow: hidden; margin-top: 6px; }
+  .match-fill { height: 100%; border-radius: 2px; }
+
+  /* ══════════════════════════════════
+     MODAL
+  ══════════════════════════════════ */
+  .modal-overlay {
+    position: absolute; inset: 0; background: rgba(0,0,0,.8);
+    backdrop-filter: blur(8px); z-index: 300; display: none;
+    align-items: center; justify-content: center; border-radius: 38px;
+  }
+  .modal-overlay.open { display: flex; animation: fadeUp .3s ease; }
+  .modal-box {
+    position: relative;
+    background: var(--card); border: 1px solid var(--border);
+    border-radius: 20px; padding: 28px 22px; width: 88%; max-width: 320px;
+    display: flex; flex-direction: column; gap: 14px;
+  }
+  .modal-title { font-family: 'Syne', sans-serif; font-size: 18px; font-weight: 800; }
+  .modal-close {
+    position: absolute; top: 12px; right: 16px;
+    background: none; border: none; color: var(--muted); font-size: 22px; cursor: pointer; line-height: 1;
+  }
+
+  /* ══════════════════════════════════
+     MISC
+  ══════════════════════════════════ */
+  .figma-note {
+    background: rgba(79,200,160,.06); border: 1px solid rgba(79,200,160,.2);
+    border-radius: 12px; padding: 12px 14px; font-size: 11px; color: var(--muted); line-height: 1.5;
+  }
+  .figma-note strong { color: var(--accent); }
+  
+  /* ── SLIDER CARD GLOW ── */
+.slide-card {
+    box-shadow: 0 0 40px rgba(79,200,160,.18), 
+                inset 0 1px 0 rgba(255,255,255,.08);
+}
+
+.chart-card {
+    box-shadow: 0 0 0 1px rgba(79,200,160,.2),
+                0 4px 32px rgba(79,200,160,.18);
+}
+.chart-card::before {
+    width: 160px; height: 160px;
+    background: radial-gradient(circle, rgba(79,200,160,.18) 0%, transparent 70%);
+}
+
+
+
+
+/* ── PRIMARY BUTTON GLOW ── */
+.btn-primary {
+    background: var(--accent);
+    color: #0D0F14;
+    box-shadow: 0 4px 16px rgba(79,200,160,.25);
+    transition: all .22s;
+}
+.btn-primary:hover {
+    background: #6EDDB5;
+    transform: translateY(-1px);
+    box-shadow: 0 8px 28px rgba(79,200,160,.45);
+}
+.btn-primary:active {
+    transform: scale(.97);
+    box-shadow: 0 2px 8px rgba(79,200,160,.3);
+}
+
+/* ── SLIDE BUTTON GLOW ── */
+.slide-btn {
+    align-self: flex-start; padding: 9px 18px; border-radius: 50px; border: none;
+    cursor: pointer; background: var(--accent); color: #0D0F14;
+    font-family: 'Syne', sans-serif; font-size: 12px; font-weight: 700;
+    transition: all .22s;
+    box-shadow: 0 4px 14px rgba(79,200,160,.3);
+}
+.slide-btn:hover {
+    background: #6EDDB5;
+    box-shadow: 0 6px 20px rgba(79,200,160,.5);
+    transform: translateY(-1px);
+}
+
+/* ── SCORE TEXT GLOW (100%) ── */
+#ana-score {
+    text-shadow: 0 0 20px rgba(79,200,160,.5);
+}
+
+
+/* ── PASSWORD EYE TOGGLE ── */
+.pw-wrap { position: relative; }
+.pw-wrap .form-input { padding-right: 42px; }
+.pw-eye {
+  position: absolute; right: 12px; top: 50%; transform: translateY(-50%);
+  cursor: pointer; font-size: 16px; color: var(--muted); user-select: none;
+  background: none; border: none; line-height: 1; padding: 4px;
+}
+.pw-eye:hover { color: var(--accent); }
+
+/* ── BMI INFO TOOLTIP ── */
+.bmi-label-row { display: flex; align-items: center; justify-content: center; gap: 4px; }
+.bmi-info-icon {
+  display: inline-flex; align-items: center; justify-content: center;
+  width: 14px; height: 14px; border-radius: 50%;
+  background: var(--border); color: var(--muted);
+  font-size: 9px; font-weight: 800; cursor: pointer; flex-shrink: 0;
+}
+.bmi-info-icon:hover { background: var(--accent); color: #0D0F14; }
+.bmi-tooltip{
+    position: relative;
+    display: inline-flex;
+    align-items: center;
+}
+
+.bmi-info-icon{
+    display:inline-flex;
+    align-items:center;
+    justify-content:center;
+    width:14px;
+    height:14px;
+    border-radius:50%;
+    background:var(--border);
+    color:var(--muted);
+    font-size:9px;
+    font-weight:800;
+    cursor:help;
+    transition:.2s;
+}
+
+.bmi-info-icon:hover{
+    background:var(--accent);
+    color:#0D0F14;
+}
+
+.bmi-tip{
+    position:absolute;
+    bottom:125%;
+    left:50%;
+    transform:translateX(-50%);
+    width:180px;
+
+    background:var(--card);
+    border:1px solid var(--border);
+    border-radius:10px;
+
+    padding:10px 12px;
+    font-size:10px;
+    line-height:1.45;
+    color:var(--muted);
+
+    box-shadow:0 10px 30px rgba(0,0,0,.45);
+
+    opacity:0;
+    visibility:hidden;
+    transition:.2s;
+    z-index:999;
+}
+
+.bmi-tooltip:hover .bmi-tip{
+    opacity:1;
+    visibility:visible;
+}
+.bmi-tip.open { display: block; }
+/* ── CUSTOM IN-APP LOGOUT MODAL ── */
+.custom-modal-overlay {
+    display: none;
+    position: absolute;
+    inset: 0;
+    background: rgba(0, 0, 0, 0.75);
+    backdrop-filter: blur(6px);
+    z-index: 500; /* Nasa ibabaw ng lahat ng phone content at bottom nav */
+    align-items: center;
+    justify-content: center;
+    border-radius: inherit;
+}
+
+.custom-modal-overlay.open {
+    display: flex;
+    animation: modalFadeIn 0.2s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.custom-modal-box {
+    background: var(--card);
+    border: 1px solid var(--border);
+    border-radius: 20px;
+    padding: 24px 20px;
+    width: 82%;
+    text-align: center;
+    box-shadow: 0 10px 30px rgba(0, 0, 0, 0.6);
+}
+
+.custom-modal-title {
+    font-family: 'Syne', sans-serif;
+    font-size: 16px;
+    font-weight: 800;
+    color: var(--text);
+    margin-bottom: 8px;
+}
+
+.custom-modal-sub {
+    font-size: 12px;
+    color: var(--muted);
+    margin-bottom: 20px;
+}
+
+.custom-modal-btns {
+    display: flex;
+    gap: 10px;
+}
+
+.custom-modal-btns .btn {
+    flex: 1;
+    padding: 10px 14px;
+    font-size: 12px;
+    border-radius: 10px;
+}
+
+@keyframes modalFadeIn {
+    from { opacity: 0; transform: scale(0.92); }
+    to { opacity: 1; transform: scale(1); }
+}
+
+#s-activity {
+  overflow: hidden;
+}
+#s-activity .screen-content {
+  padding-bottom: 110px !important;
+  overflow-y: auto;
+  min-height: 0;
+  scrollbar-width: none;
+}
+#s-activity .screen-content::-webkit-scrollbar {
+  display: none;
+}
+
+/* 2. I-lock ang wrapper sa PINAKABABA ng phone screen */
+.floating-btn-container {
+  position: absolute !important;
+  bottom: 0 !important;
+  left: 0 !important;
+  right: 0 !important;
+  padding: 12px 20px 20px !important;
+  background: linear-gradient(to top, var(--surface) 85%, transparent) !important;
+  z-index: 200 !important;
+}
+
+/* 3. Siguraduhing malinis ang button sa loob at may glow */
+#s-activity #assess-btn {
+  width: 100% !important;
+  margin: 0 !important;
+  box-shadow: 0 8px 24px rgba(79, 200, 160, 0.4) !important;
+}
+
+/* ══════════════════════════════════
+   LEGAL / DISCLAIMER MODALS (Terms, Privacy, Medical Disclaimer)
+   Reuses .modal-overlay / .modal-box language so it matches the
+   existing modal styling used by #modal-new.
+══════════════════════════════════ */
+.legal-scroll {
+  max-height: 46vh;
+  overflow-y: auto;
+  padding-right: 4px;
+  font-size: 12.5px;
+  line-height: 1.65;
+  color: var(--muted);
+  scrollbar-width: thin;
+}
+.legal-scroll::-webkit-scrollbar { width: 4px; }
+.legal-scroll::-webkit-scrollbar-thumb { background: var(--border); border-radius: 4px; }
+.legal-scroll h4 {
+  font-family: 'Syne', sans-serif;
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--text);
+  margin: 14px 0 6px;
+  letter-spacing: .3px;
+}
+.legal-scroll h4:first-child { margin-top: 0; }
+.legal-scroll p { margin-bottom: 8px; }
+.legal-scroll ul { padding-left: 18px; margin-bottom: 8px; }
+.legal-scroll li { margin-bottom: 4px; }
+.legal-scroll strong { color: var(--text); }
+
+.legal-check-row {
+  display: flex; align-items: flex-start; gap: 10px;
+  padding: 12px 14px; background: rgba(79,200,160,.06);
+  border: 1px solid rgba(79,200,160,.25); border-radius: 12px;
+  cursor: pointer;
+}
+.legal-check-row input[type="checkbox"] {
+  margin-top: 2px; width: 16px; height: 16px; accent-color: var(--accent);
+  cursor: pointer; flex-shrink: 0;
+}
+.legal-check-row span { font-size: 11.5px; color: var(--text); line-height: 1.5; }
+.legal-check-row a { color: var(--accent); font-weight: 700; text-decoration: none; }
+
+.legal-links-row {
+  display: flex; justify-content: center; gap: 16px;
+  font-size: 11px; color: var(--muted); margin-top: 4px;
+}
+.legal-links-row a { color: var(--accent); text-decoration: none; font-weight: 600; cursor: pointer; }
+
+.disclaimer-icon-badge {
+  width: 56px; height: 56px; border-radius: 50%;
+  background: rgba(245,166,35,.12); border: 1px solid rgba(245,166,35,.3);
+  display: flex; align-items: center; justify-content: center;
+  font-size: 26px; margin: 0 auto 4px;
+}
+
+/* ══════════════════════════════════
+   ABOUT / FEEDBACK PAGES
+   Built from the same building blocks already in the design system:
+   .top-bar, .section-title, .info-table, .recent-card, .chart-card
+══════════════════════════════════ */
+.about-logo-row { display: flex; flex-direction: column; align-items: center; gap: 10px; padding: 8px 0 4px; text-align: center; }
+.about-logo-row .splash-logo { width: 60px; height: 60px; font-size: 26px; border-radius: 18px; }
+.about-version-pill {
+  display: inline-block; padding: 4px 12px; border-radius: 50px;
+  background: rgba(79,200,160,.1); border: 1px solid rgba(79,200,160,.3);
+  color: var(--accent); font-size: 11px; font-weight: 700; font-family: 'Syne', sans-serif;
+}
+.team-list { display: flex; flex-direction: column; gap: 8px; }
+.team-row {
+  display: flex; align-items: center; gap: 12px;
+  background: var(--card); border: 1px solid var(--border); border-radius: 12px; padding: 10px 14px;
+}
+.team-avatar {
+  width: 34px; height: 34px; border-radius: 50%; flex-shrink: 0;
+  background: linear-gradient(135deg, var(--accent), #2AA87A);
+  display: flex; align-items: center; justify-content: center;
+  font-family: 'Syne', sans-serif; font-weight: 800; font-size: 13px; color: #0D0F14;
+}
+.team-name { font-size: 13px; font-weight: 700; }
+.team-role { font-size: 11px; color: var(--muted); }
+
+/* Star rating for Feedback */
+.star-row { display: flex; gap: 8px; justify-content: center; padding: 6px 0; }
+.star-btn {
+  background: none; border: none; cursor: pointer; font-size: 32px; line-height: 1;
+  color: var(--border); transition: transform .15s, color .15s;
+}
+.star-btn:hover { transform: scale(1.12); }
+.star-btn.filled { color: var(--accent2); text-shadow: 0 0 14px rgba(245,166,35,.5); }
+.feedback-type-row { display: flex; gap: 8px; }
+.feedback-type-row .chip { flex: 1; justify-content: center; }
+textarea.form-input { resize: none; min-height: 96px; line-height: 1.5; font-family: 'DM Sans', sans-serif; }
+
+/* App version footer, reused on Profile page */
+.app-footer {
+  text-align: center; font-size: 10.5px; color: var(--muted);
+  letter-spacing: .4px; padding: 6px 0 2px; opacity: .65;
+}
+
+/* ── APP ALERT MODAL (replaces native browser alert() so it stays inside the phone frame) ── */
+#app-alert-modal .custom-modal-box { text-align: left; }
+#app-alert-modal .custom-modal-title { display: flex; align-items: center; gap: 8px; }
+#app-alert-modal .custom-modal-sub { text-align: left; }
+#app-alert-modal .custom-modal-btns .btn { flex: none; width: 100%; }
+</style>
+</head>
+<body>
+<div class="phone">
+  <div class="notch"></div>
+
+  <div id="logout-modal" class="custom-modal-overlay">
+    <div class="custom-modal-box">
+        <div class="custom-modal-title">Log Out</div>
+        <div class="custom-modal-sub">Are you sure you want to log out?</div>
+        <div class="custom-modal-btns">
+            <button class="btn btn-secondary" onclick="closeLogoutModal()">Cancel</button>
+            <button class="btn btn-danger" onclick="confirmLogoutAction()">Log Out</button>
+        </div>
+    </div>
+</div>
+
+  <!-- ═══ APP ALERT MODAL (in-app replacement for window.alert) ═══ -->
+  <div id="app-alert-modal" class="custom-modal-overlay">
+    <div class="custom-modal-box">
+        <div class="custom-modal-title"><span id="app-alert-icon">⚠️</span><span id="app-alert-title">Notice</span></div>
+        <div class="custom-modal-sub" id="app-alert-message">Something went wrong.</div>
+        <div class="custom-modal-btns">
+            <button class="btn btn-primary" onclick="closeAppAlert()">OK</button>
+        </div>
+    </div>
+  </div>
+
+  <!-- ═══ LOADER ═══ -->
+  <div class="screen" id="s-loader">
+    <div class="banter-loader">
+      <div class="banter-loader__box"></div><div class="banter-loader__box"></div><div class="banter-loader__box"></div>
+      <div class="banter-loader__box"></div><div class="banter-loader__box"></div><div class="banter-loader__box"></div>
+      <div class="banter-loader__box"></div><div class="banter-loader__box"></div><div class="banter-loader__box"></div>
+    </div>
+    <div id="loader-text" style="margin-top:36px;color:var(--accent);font-family:'Syne';font-size:11px;letter-spacing:2px;">LOADING...</div>
+  </div>
+
+  <!-- ═══ SPLASH ═══ -->
+  <div class="screen active" id="s-splash">
+    <div class="splash-inner" style="margin-top:50px;">
+      <div class="splash-logo">🎯</div>
+      <div>
+        <div class="splash-title">Weakness<br><span>Finder</span></div>
+        <div class="splash-sub" style="margin-top:10px;">Discover activities that best match your personality, traits, preferences, and physical profile.</div>
+      </div>
+      <div class="splash-badges">
+        <div class="badge">🏃 Physical</div>
+        <div class="badge">🧠 Mental</div>
+        <div class="badge">📊 Statistical</div>
+      </div>
+      <div style="display:flex;flex-direction:column;gap:10px;width:100%;margin-top:8px;">
+        <button class="btn btn-primary btn-full" onclick="go('s-login')">Log In</button>
+        <button class="btn btn-secondary btn-full" onclick="go('s-signup')">Sign Up</button>
+      </div>
+      <div style="font-size:11px;color:var(--muted);">Takes ~ 3 minutes · Personalized results</div>
+      <div class="splash-version">Weakness Finder v1.0</div>
+    </div>
+  </div>
+
+  <!-- ═══ LOG IN ═══ -->
+  <div class="screen" id="s-login">
+    <div class="top-bar">
+      <button class="back-btn" onclick="go('s-splash')">←</button>
+      <span class="bar-title">LOG IN</span>
+    </div>
+    <div class="auth-wrap">
+      <div style="margin-bottom:4px;">
+        <div class="section-title">Welcome Back</div>
+        <div class="section-sub">Log in to continue tracking your scores.</div>
+      </div>
+      <div class="form-group">
+        <div class="form-label">Email</div>
+        <input type="email" id="login-email" class="form-input" placeholder="name@email.com">
+      </div>
+      <div class="form-group">
+        <div class="form-label">Password</div>
+        <div class="pw-wrap">
+          <input type="password" id="login-pass" class="form-input" placeholder="••••••••">
+          <button type="button" class="pw-eye" onclick="togglePassword('login-pass', this)">👁️</button>
+        </div>
+      </div>
+      <button class="btn btn-primary btn-full" onclick="handleEmailLogin()">Log In</button>
+      <div class="divider"><span>OR</span></div>
+      <button class="btn btn-secondary btn-full google-btn" onclick="loginWithGoogle()">
+        <img src="https://www.gstatic.com/firebasejs/ui/2.0.0/images/auth/google.svg"> Google Account
+      </button>
+      <p style="text-align:center;color:var(--muted);font-size:13px;margin-top:8px;">
+        No account? <span style="color:var(--accent);cursor:pointer;font-weight:700;" onclick="go('s-signup')">Sign Up</span>
+      </p>
+    </div>
+  </div>
+
+  <!-- ═══ SIGN UP ═══ -->
+  <div class="screen" id="s-signup">
+    <div class="top-bar">
+      <button class="back-btn" onclick="go('s-splash')">←</button>
+      <span class="bar-title">CREATE ACCOUNT</span>
+    </div>
+    <div class="auth-wrap">
+      <div style="margin-bottom:4px;">
+        <div class="section-title">Get Started</div>
+        <div class="section-sub">Create your account to begin your assessment.</div>
+      </div>
+      <div class="form-group">
+        <div class="form-label">Full Name</div>
+        <input type="text" id="signup-name" class="form-input" placeholder="e.g. Byron Joseph">
+      </div>
+      <div class="form-group">
+        <div class="form-label">Email</div>
+        <input type="email" id="signup-email" class="form-input" placeholder="name@email.com">
+      </div>
+      <div class="form-group">
+        <div class="form-label">Password</div>
+        <div class="pw-wrap">
+          <input type="password" id="signup-pass" class="form-input" placeholder="••••••••">
+          <button type="button" class="pw-eye" onclick="togglePassword('signup-pass', this)">👁️</button>
+        </div>
+      </div>
+
+      <button class="btn btn-primary btn-full" id="signup-btn" onclick="handleEmailSignUp()" disabled>Create Account</button>
+      <div class="divider"><span>OR</span></div>
+      <button class="btn btn-secondary btn-full google-btn" onclick="loginWithGoogle()">
+        <img src="https://www.gstatic.com/firebasejs/ui/2.0.0/images/auth/google.svg"> Google Account
+      </button>
+
+      <div class="legal-check-row" onclick="toggleTermsCheck(event)">
+        <input type="checkbox" id="terms-check" onclick="event.stopPropagation(); syncTermsCheckbox();">
+        <span>I agree to the <a onclick="event.stopPropagation(); openLegalModal('terms')">Terms and Conditions</a> and <a onclick="event.stopPropagation(); openLegalModal('privacy')">Privacy Policy</a>.</span>
+      </div>
+
+      <p style="text-align:center;color:var(--muted);font-size:13px;margin-top:8px;">
+        Already have one? <span style="color:var(--accent);cursor:pointer;font-weight:700;" onclick="go('s-login')">Log In</span>
+      </p>
+    </div>
+  </div>
+
+  <!-- ═══ PROFILE SETUP ═══ -->
+  <div class="screen" id="s-setup">
+    <div class="top-bar">
+  
+      <span class="bar-title">YOUR PROFILE</span>
+    </div>
+    <div class="screen-content">
+      <div class="step-indicator">
+        <div class="step-dot done"></div>
+        <div class="step-dot active"></div>
+        <div class="step-dot"></div>
+      </div>
+      <div>
+        <div class="section-title">Tell us about yourself</div>
+        <div class="section-sub">This helps us assess activities accurately for you.</div>
+      </div>
+      <div class="form-group">
+        <div class="form-label">Name</div>
+        <input class="form-input" type="text" id="p-name" oninput="validateProfileInputs()" placeholder="e.g. Alex Cruz">
+      </div>
+      <div class="profile-grid-2">
+        <div class="form-group">
+          <div class="form-label">Age</div>
+          <input class="form-input" type="number" id="p-age" oninput="validateProfileInputs()" placeholder="e.g. 20">
+        </div>
+        <div class="form-group">
+          <div class="form-label">Gender</div>
+          <select class="form-input" id="p-sex">
+            <option>Male ♂</option><option>Female ♀</option><option>Other</option>
+          </select>
+        </div>
+        <div class="form-group">
+          <div class="form-label">Height (cm)</div>
+          <input class="form-input" type="number" id="p-height" oninput="validateProfileInputs()" placeholder="e.g. 170">
+        </div>
+        <div class="form-group">
+          <div class="form-label">Weight (kg)</div>` 
+          <input class="form-input" type="number" id="p-weight" oninput="validateProfileInputs()" placeholder="e.g. 60">
+        </div>
+      </div>
+      <div id="locked-sections" class="locked-section">
+        <div class="form-group">
+          <div class="form-label">Fitness Level</div>
+          <div class="chips-row">
+            <div class="chip" onclick="toggleChip(this,'fitness')">🐢 Beginner</div>
+            <div class="chip" onclick="toggleChip(this,'fitness')">🚶 Moderate</div>
+            <div class="chip" onclick="toggleChip(this,'fitness')">🏃 Active</div>
+            <div class="chip" onclick="toggleChip(this,'fitness')">⚡ Athlete</div>
+          </div>
+        </div>
+        <div class="form-group">
+          <div class="form-label">Health Conditions</div>
+          <div class="health-grid">
+            <div class="health-card" onclick="toggleHealthCard(this)"><div class="icon">🫁</div><div class="label">Asthma / Breathing</div></div>
+            <div class="health-card" onclick="toggleHealthCard(this)"><div class="icon">💓</div><div class="label">Heart Condition</div></div>
+            <div class="health-card" onclick="toggleHealthCard(this)"><div class="icon">🦴</div><div class="label">Joint / Bone Issues</div></div>
+            <div class="health-card" onclick="toggleHealthCard(this)"><div class="icon">🧠</div><div class="label">Anxiety / Phobias</div></div>
+            <div class="health-card" onclick="toggleHealthCard(this)"><div class="icon">✅</div><div class="label">None of the above</div></div>
+            <div class="health-card" onclick="toggleHealthCard(this)"><div class="icon">➕</div><div class="label">Other</div></div>
+          </div>
+        </div>
+      
+        <button class="btn btn-primary btn-full" onclick="saveProfileAndContinue()">Continue →</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ═══ HOME DASHBOARD ═══ -->
+  <div class="screen" id="s-home">
+    <div class="home-inner">
+      <!-- Header -->
+      <div class="home-header">
+        <div>
+          <p id="home-greeting" style="font-size:13px;color:var(--muted);">Welcome back,</p>
+          <h1 id="home-username">User 👋</h1>
+        </div>
+        <button class="avatar-btn" id="home-avatar" onclick="go('s-profile-page')">U</button>
+      </div>
+
+      <!-- Slider -->
+      <div class="slider-wrap">
+        <div class="slider-track" id="sliderTrack">
+          <div class="slide-card" style="background-image: url('ready\ to.jpg');">
+            <div class="slide-label">READY TO DISCOVER?</div>
+            <div class="slide-title">Let's Get Started</div>
+            <div class="slide-desc">Find the perfect physical activity that matches your body and lifestyle.</div>
+            <button class="slide-btn" onclick="go('s-activity')">Start Assessment</button>
+          </div>
+          <div class="slide-card" style="background-image: url('View\ Goal.jpg');">
+            <div class="slide-label">GOAL SETTING</div>
+            <div class="slide-title">Reach Your Peak</div>
+            <div class="slide-desc">Identify your weaknesses and turn them into strengths with the right training.</div>
+            <button class="slide-btn" onclick="go('s-activity')">View Goals</button>
+          </div>
+          <div class="slide-card" style="background-image: url('get\ stated.jpg');">
+            <div class="slide-label">YOUR PROGRESS</div>
+            <div class="slide-title" id="slide-progress-title">Moderate Athlete</div>
+            <div class="slide-desc" id="slide-progress-desc">Keep going — your data improves with each assessment.</div>
+            <button class="slide-btn" onclick="go('s-activity')">New Assessment</button>
+          </div>
+        </div>
+        <div class="slider-dots">
+          <div class="s-dot active" onclick="goSlide(0)"></div>
+          <div class="s-dot" onclick="goSlide(1)"></div>
+          <div class="s-dot" onclick="goSlide(2)"></div>
+        </div>
+      </div>
+
+    <div class="chart-card" id="analysis-card">
+    <div class="chart-title">Compatibility Analysis</div>
+    
+    <!-- Top Row: Icon, Info, at Score -->
+    <div style="display: flex; align-items: center; justify-content: space-between; margin-bottom: 20px;">
+        <div style="display: flex; align-items: center; gap: 15px;">
+            <div id="ana-icon-bg" style="width: 50px; height: 50px; border-radius: 50%; background: rgba(79,200,160,0.1); display: flex; align-items: center; justify-content: center; font-size: 24px;">
+                <span id="ana-icon">🥊</span>
+            </div>
+            <div>
+                <div id="ana-activity" style="font-family: 'Syne', sans-serif; font-size: 18px; font-weight: 800;">Boxing</div>
+                <div style="font-size: 12px; color: var(--muted);">Your compatibility score</div>
+            </div>
+        </div>
+        <div style="text-align: right;">
+            <div id="ana-score" style="font-family: 'Syne', sans-serif; font-size: 28px; font-weight: 800; color: var(--accent);">100%</div>
+            <div id="ana-badge" style="display: inline-block; padding: 4px 10px; border-radius: 50px; background: rgba(79,200,160,0.1); color: var(--accent); font-size: 10px; font-weight: 700;">★ Excellent Match</div>
+        </div>
+    </div>
+
+    <!-- Progress Bar Section -->
+    <div style="margin-bottom: 15px;">
+        <div style="height: 6px; background: var(--border); border-radius: 10px; overflow: hidden;">
+            <div id="ana-bar" style="height: 100%; width: 100%; background: var(--accent); transition: width 1s ease;"></div>
+        </div>
+        <div style="display: flex; justify-content: space-between; font-size: 10px; color: var(--muted); margin-top: 5px;">
+            <span>0%</span>
+            <span>50%</span>
+            <span>100%</span>
+        </div>
+    </div>
+
+    <!-- Feedback Text -->
+    <div>
+        <div id="ana-feedback-main" style="font-size: 13px; font-weight: 700; color: var(--accent);">You are highly suited for this sport!</div>
+        <div id="ana-feedback-sub" style="font-size: 11px; color: var(--muted); margin-top: 4px;">Your strength, speed, and reflexes match perfectly.</div>
+    </div>
+</div>
+
+      <!-- Recent Assessments -->
+      <div>
+        <div class="section-head" style="margin-bottom:10px;">Recent Assessments</div>
+        <div id="recent-list">
+          <div class="empty-state">No assessments yet.<br>Tap <strong>+</strong> to start your first one! 🎯</div>
+        </div>
+      </div>
+    </div>
+
+  </div>
+
+  <!-- ═══ PROFILE PAGE ═══ -->
+  <div class="screen" id="s-profile-page">
+  <div class="profile-inner">
+
+    <!-- HERO -->
+    <div style="padding:32px 20px 16px;display:flex;flex-direction:column;align-items:center;gap:12px;text-align:center;">
+  <div class="profile-avatar-lg" id="profile-avatar-lg" style="width:80px;height:80px;border-radius:50%;font-size:30px;">U</div>
+  <div>
+    <div class="profile-name" id="profile-name-disp" style="font-size:22px;letter-spacing:-.3px;">User</div>
+    <div class="profile-sub" id="profile-email-disp" style="margin-top:3px;">user@email.com</div>
+    <div style="margin-top:8px;display:flex;gap:6px;justify-content:center;flex-wrap:wrap;">
+      <span id="profile-fitness-badge" style="display:inline-block;padding:3px 10px;border-radius:20px;font-size:10px;font-weight:700;background:rgba(79,200,160,.12);color:#4FC8A0;">⚡ Active</span>
+      <span id="profile-bmi-badge" style="display:none;padding:3px 10px;border-radius:20px;font-size:10px;font-weight:700;background:rgba(245,166,35,.12);color:#F5A623;">BMI —</span>
+    </div>
+  </div>
+</div>
+    <!-- BODY STATS -->
+    <div class="section-head" style="padding:14px 20px 8px;">Body Stats</div>
+    <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;padding:0 16px;">
+      <div class="stat-card">
+        <div class="stat-name">Height</div>
+        <div class="stat-val" id="pd-height">— cm</div>
+      </div>
+      <div class="stat-card">
+        <div class="stat-name">Weight</div>
+        <div class="stat-val" id="pd-weight">— kg</div>
+      </div>
+      <div class="stat-card" style="position:relative;">
+        <div class="stat-name bmi-label-row">
+          BMI
+          <div class="bmi-tooltip">
+    <span class="bmi-info-icon">!</span>
+
+    <div class="bmi-tip">
+        Body Mass Index — a quick estimate from height & weight.<br><br>
+        <strong>Below 18.5</strong> – Underweight<br>
+        <strong>18.5–24.9</strong> – Normal<br>
+        <strong>25–29.9</strong> – Overweight<br>
+        <strong>30+</strong> – Obese
+    </div>
+</div>
+        </div>
+        <div class="stat-val orange" id="pd-bmi">—</div>
+        <div id="bmi-tip" class="bmi-tip">Body Mass Index — a quick estimate from height & weight. Below 18.5 Underweight · 18.5–24.9 Normal · 25–29.9 Overweight · 30+ Obese.</div>
+      </div>
+      <div class="stat-card">
+        <div class="stat-name">Age</div>
+        <div class="stat-val" id="pd-age">—</div>
+      </div>
+    </div>
+
+    <!-- ABOUT YOU -->
+    <div class="section-head" style="padding:18px 20px 8px;">About You</div>
+    <div class="info-table" style="margin:0 16px;">
+      <div class="info-row"><span>🧬 Sex</span><strong id="pd-sex">—</strong></div>
+      <div class="info-row"><span>🏃 Fitness Level</span><strong id="pd-fitness">—</strong></div>
+      <div class="info-row"><span>🌿 Environment</span><strong id="pd-env">—</strong></div>
+      <div class="info-row"><span>❤️ Health</span><strong id="pd-health">No conditions</strong></div>
+    </div>
+
+    <!-- ACTIVITY GOALS -->
+    <div class="section-head" style="padding:18px 20px 8px;">Activity Goals</div>
+    <div style="display:flex;flex-direction:column;gap:8px;padding:0 16px;">
+      <div class="recent-card">
+        <div style="width:40px;height:40px;border-radius:12px;background:rgba(79,200,160,.12);display:flex;align-items:center;justify-content:center;font-size:18px;flex-shrink:0;">🎯</div>
+        <div style="flex:1;">
+          <div class="recent-name">Assessments</div>
+          <div class="recent-date">Total completed</div>
+        </div>
+        <div class="recent-score" id="pd-total-assessments">0</div>
+      </div>
+      <div class="recent-card">
+        <div style="width:40px;height:40px;border-radius:12px;background:rgba(79,200,160,.12);display:flex;align-items:center;justify-content:center;font-size:18px;flex-shrink:0;">⭐</div>
+        <div style="flex:1;">
+          <div class="recent-name">Best Score</div>
+          <div class="recent-date" id="pd-best-activity">—</div>
+        </div>
+        <div class="recent-score" id="pd-best-score">—</div>
+      </div>
+      <div class="recent-card">
+        <div style="width:40px;height:40px;border-radius:12px;background:rgba(79,200,160,.12);display:flex;align-items:center;justify-content:center;font-size:18px;flex-shrink:0;">📊</div>
+        <div style="flex:1;">
+          <div class="recent-name">Avg Score</div>
+          <div class="recent-date">Across all activities</div>
+        </div>
+        <div class="recent-score" id="pd-avg-score">—</div>
+      </div>
+    </div>
+
+    <!-- PREVIOUS ACTIVITIES -->
+<div style="display:flex;justify-content:space-between;align-items:center;padding:18px 20px 8px;">
+    <div class="section-head" style="padding:0;">
+        Previous Activities
+    </div>
+
+    <div
+        style="color:var(--accent);font-size:14px;font-weight:600;cursor:pointer;"
+        onclick="go('s-history')">
+        View All →
+    </div>
+</div>
+    <div style="padding:0 16px;" id="profile-recent-list">
+      <div class="empty-state">No assessments yet.</div>
+    </div>
+
+    <!-- SUPPORT & INFO -->
+    <div class="section-head" style="padding:18px 20px 8px;">Support &amp; Info</div>
+    <div style="display:flex;flex-direction:column;gap:8px;padding:0 16px;">
+      <div class="recent-card" style="cursor:pointer;" onclick="go('s-about')">
+        <div style="width:40px;height:40px;border-radius:12px;background:rgba(79,200,160,.12);display:flex;align-items:center;justify-content:center;font-size:18px;flex-shrink:0;">ℹ️</div>
+        <div style="flex:1;">
+          <div class="recent-name">About Weakness Finder</div>
+          <div class="recent-date">System info, team, and version</div>
+        </div>
+        <div style="color:var(--muted);">›</div>
+      </div>
+      <div class="recent-card" style="cursor:pointer;" onclick="go('s-feedback')">
+        <div style="width:40px;height:40px;border-radius:12px;background:rgba(79,200,160,.12);display:flex;align-items:center;justify-content:center;font-size:18px;flex-shrink:0;">💬</div>
+        <div style="flex:1;">
+          <div class="recent-name">Send Feedback</div>
+          <div class="recent-date">Rate the app or report an issue</div>
+        </div>
+        <div style="color:var(--muted);">›</div>
+      </div>
+      <div class="recent-card" style="cursor:pointer;" onclick="openLegalModal('terms')">
+        <div style="width:40px;height:40px;border-radius:12px;background:rgba(79,200,160,.12);display:flex;align-items:center;justify-content:center;font-size:18px;flex-shrink:0;">📄</div>
+        <div style="flex:1;">
+          <div class="recent-name">Terms &amp; Privacy Policy</div>
+          <div class="recent-date">Review what you agreed to</div>
+        </div>
+        <div style="color:var(--muted);">›</div>
+      </div>
+    </div>
+
+    <div style="padding:12px 16px 0;">
+      <button class="btn btn-danger btn-full" onclick="handleLogout()">Log Out</button>
+    </div>
+
+    <div class="app-footer">Weakness Finder v1.0</div>
+
+  </div>
+</div>
+
+  <!-- ═══ ACTIVITY SELECTION ═══ -->
+<div class="screen" id="s-activity">
+  <div class="top-bar">
+    <button class="back-btn" onclick="backFromActivity()">←</button>
+    <span class="bar-title">CHOOSE ACTIVITY</span>
+  </div>
+
+  <!-- Content section (ito lang ang mag-i-scroll) -->
+  <div class="screen-content">
+    <div>
+      <div class="section-title">What do you want to try?</div>
+      <div class="section-sub">Select one activity to assess your compatibility.</div>
+    </div>
+
+    <div style="position:relative;">
+      <span style="position:absolute;left:14px;top:50%;transform:translateY(-50%);color:var(--muted);font-size:14px;pointer-events:none;">🔍</span>
+      <input class="form-input" type="search" id="activity-search"
+        placeholder="Search activities..."
+        style="padding-left:38px;"
+        oninput="filterActivities(this.value)"
+        autocomplete="off">
+    </div>
+
+    <div class="form-group">
+      <div class="form-label">Category</div>
+      <div class="chips-row" id="cat-chips">
+        <div class="chip selected" onclick="filterCat(this,'All')">All</div>
+        <div class="chip" onclick="filterCat(this,'Water')">💧 Water</div>
+        <div class="chip" onclick="filterCat(this,'Gym')">🏋️ Gym</div>
+        <div class="chip" onclick="filterCat(this,'Cardio')">🏃 Cardio</div>
+        <div class="chip" onclick="filterCat(this,'Wellness')">🧘 Wellness</div>
+        <div class="chip" onclick="filterCat(this,'Sports')">⚽ Sports</div>
+      </div>
+    </div>
+
+    <div class="activity-grid" id="activity-grid"></div>
+  </div> 
+  <!-- ISINARA MUNA DITO ANG .screen-content -->
+
+  <!-- FLOATING BUTTON (Nasa labas ng screen-content para naka-dock lang sa baba) -->
+  <div class="floating-btn-container">
+    <button id="assess-btn" class="btn btn-primary btn-full" onclick="startAssessment()">
+      Assess Swimming →
+    </button>
+  </div>
+</div>
+
+  <!-- ═══ QUIZ ═══ -->
+  <div class="screen" id="s-quiz">
+    <div class="quiz-top">
+      <div style="display:flex;align-items:center;gap:12px;">
+        <button class="back-btn" onclick="go('s-activity')">←</button>
+        <div style="flex:1;">
+          <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px;">
+            <div class="quiz-activity-tag" id="q-activity-tag">🏊 Swimming</div>
+            <span class="quiz-counter" id="q-counter">Q 1 of 6</span>
+          </div>
+          <div class="quiz-progress-bar">
+            <div class="quiz-progress-fill" id="q-progress" style="width:16%"></div>
+          </div>
+        </div>
+      </div>
+    </div>
+    <div class="screen-content">
+      <div class="quiz-q" id="q-text"></div>
+      <div class="quiz-options" id="q-opts"></div>
+      <div style="display:flex;gap:10px;margin-top:auto;padding-top:16px;">
+        <button class="btn btn-secondary" onclick="prevQ()" style="flex:1;">← Back</button>
+        <button class="btn btn-primary" onclick="nextQ()" style="flex:2;">Next →</button>
+      </div>
+      <div style="border-top:1px solid var(--border);padding-top:12px;">
+        <div style="font-size:11px;color:var(--muted);margin-bottom:8px;text-transform:uppercase;letter-spacing:1px;">All Questions</div>
+        <div id="q-list" style="display:flex;flex-direction:column;gap:4px;"></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ═══ RESULTS ═══ -->
+  <div class="screen" id="s-results">
+    <div class="top-bar">
+      <span class="bar-title">YOUR RESULTS</span>
+    </div>
+    <div class="screen-content">
+      <div class="result-hero">
+        <div class="result-ring" id="result-ring">
+          <div class="result-ring-text">
+            <div class="result-pct" id="result-pct">0%</div>
+            <div class="result-label">MATCH</div>
+          </div>
+        </div>
+        <div class="result-verdict good" id="result-verdict">—</div>
+        <div id="result-summary" style="font-size:13px;color:var(--muted);margin-top:6px;line-height:1.5;max-width:280px;margin-left:auto;margin-right:auto;"></div>
+      </div>
+      <div>
+        <div style="font-family:'Syne',sans-serif;font-size:14px;font-weight:700;margin-bottom:10px;">Score Breakdown</div>
+        <div class="stats-grid" id="stats-grid"></div>
+      </div>
+      <div>
+        <div style="font-family:'Syne',sans-serif;font-size:14px;font-weight:700;margin-bottom:10px;">⚠️ Flagged Concerns</div>
+        <div id="result-flags" class="flag-list"></div>
+      </div>
+      <div style="display:flex;gap:10px;">
+        <button class="btn btn-secondary" onclick="go('s-activity')" style="flex:1;font-size:12px;">Try Another</button>
+        <button class="btn btn-primary" onclick="go('s-alts')" style="flex:2;">See Alternatives →</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ═══ ALTERNATIVES ═══ -->
+  <div class="screen" id="s-alts">
+    <div class="top-bar">
+      <button class="back-btn" onclick="go('s-results')">←</button>
+      <span class="bar-title">BETTER MATCHES</span>
+    </div>
+    <div class="screen-content">
+      <div>
+        <div class="section-title">Recommended for You</div>
+        <div class="section-sub">Based on your profile, these activities are a stronger fit.</div>
+      </div>
+      <div id="alts-list" style="display:flex;flex-direction:column;gap:10px;"></div>
+      <div class="figma-note">
+        <strong>Phase 2:</strong> Alternatives will be dynamically ranked based on your exact quiz answers in the next build.
+      </div>
+      <button class="btn btn-primary btn-full" onclick="go('s-home')">Back to Home 🏠</button>
+    </div>
+  </div>
+
+  <!-- ═══ ABOUT ═══ -->
+  <div class="screen" id="s-about">
+    <div class="top-bar">
+      <button class="back-btn" onclick="go('s-profile-page')">←</button>
+      <span class="bar-title">ABOUT</span>
+    </div>
+    <div class="screen-content">
+      <div class="about-logo-row">
+        <div class="splash-logo">🎯</div>
+        <div class="section-title" style="margin-top:2px;">Weakness Finder</div>
+        <div class="about-version-pill">Version 1.0</div>
+      </div>
+
+      <div>
+        <div class="section-head" style="margin-bottom:8px;">System Description</div>
+        <div class="info-table"><div class="info-row" style="display:block;line-height:1.6;color:var(--muted);font-size:12.5px;">
+          Weakness Finder is a mobile Decision Support System that helps users understand how well a given physical activity fits their body, health profile, and lifestyle before they commit to it.
+        </div></div>
+      </div>
+
+      <div>
+        <div class="section-head" style="margin-bottom:8px;">Purpose</div>
+        <div class="info-table"><div class="info-row" style="display:block;line-height:1.6;color:var(--muted);font-size:12.5px;">
+          To reduce the risk of injury and mismatched effort by combining a short health screening, lifestyle questions, and activity-specific questions into one compatibility score with practical alternatives.
+        </div></div>
+      </div>
+
+      <div>
+        <div class="section-head" style="margin-bottom:8px;">Scope &amp; Limitations</div>
+        <div class="info-table" style="padding:2px 0;">
+          <div class="info-row" style="display:block;line-height:1.6;color:var(--muted);font-size:12.5px;">
+            Weakness Finder only provides <strong>general suitability guidance</strong> based on self-reported answers. It does not perform medical tests, does not diagnose conditions, and is not a substitute for a licensed physician, physical therapist, or certified trainer.
+          </div>
+        </div>
+      </div>
+
+      <div>
+        <div class="section-head" style="margin-bottom:8px;">Development Team</div>
+        <div class="team-list" id="about-team-list">
+          <div class="team-row"><div class="team-avatar">DT</div><div><div class="team-name">Development Team</div><div class="team-role">Design &amp; Engineering</div></div></div>
+        </div>
+      </div>
+
+      <div>
+        <div class="section-head" style="margin-bottom:8px;">Adviser</div>
+        <div class="team-list">
+          <div class="team-row"><div class="team-avatar">AD</div><div><div class="team-name">Project Adviser</div><div class="team-role">Academic / Technical Adviser</div></div></div>
+        </div>
+      </div>
+
+      <div>
+        <div class="section-head" style="margin-bottom:8px;">Contact</div>
+        <div class="info-table">
+          <div class="info-row"><span>✉️ Email</span><strong>support@weaknessfinder.app</strong></div>
+          <div class="info-row"><span>🌐 Website</span><strong>weaknessfinder.app</strong></div>
+        </div>
+      </div>
+
+      <div class="app-footer">Weakness Finder v1.0</div>
+    </div>
+  </div>
+
+  <!-- ═══ HISTORY ═══ -->
+<div class="screen" id="s-history">
+  <div class="top-bar">
+    <button class="back-btn" onclick="go('s-profile-page')">←</button>
+    <span class="bar-title">PREVIOUS ACTIVITIES</span>
+  </div>
+
+  <div class="screen-content">
+    <div id="full-history-list"></div>
+  </div>
+</div>
+
+  <!-- ═══ FEEDBACK ═══ -->
+  <div class="screen" id="s-feedback">
+    <div class="top-bar">
+      <button class="back-btn" onclick="go('s-profile-page')">←</button>
+      <span class="bar-title">FEEDBACK</span>
+    </div>
+    <div class="screen-content">
+      <div>
+        <div class="section-title">Rate your experience</div>
+        <div class="section-sub">Your feedback helps us improve Weakness Finder.</div>
+      </div>
+
+      <div class="chart-card" style="margin-bottom:0;">
+        <div class="chart-title" style="text-align:center;margin-bottom:10px;">Overall Rating</div>
+        <div class="star-row" id="feedback-stars">
+          <button class="star-btn" data-star="1" onclick="setFeedbackRating(1)">★</button>
+          <button class="star-btn" data-star="2" onclick="setFeedbackRating(2)">★</button>
+          <button class="star-btn" data-star="3" onclick="setFeedbackRating(3)">★</button>
+          <button class="star-btn" data-star="4" onclick="setFeedbackRating(4)">★</button>
+          <button class="star-btn" data-star="5" onclick="setFeedbackRating(5)">★</button>
+        </div>
+        <div id="feedback-rating-label" style="text-align:center;font-size:11px;color:var(--muted);">Tap a star to rate</div>
+      </div>
+
+      <div class="form-group">
+        <div class="form-label">Feedback Type</div>
+        <div class="feedback-type-row" id="feedback-type-row">
+          <div class="chip selected" onclick="selectFeedbackType(this,'Comment')">💬 Comment</div>
+          <div class="chip" onclick="selectFeedbackType(this,'Suggestion')">💡 Suggestion</div>
+          <div class="chip" onclick="selectFeedbackType(this,'Issue')">🐞 Report Issue</div>
+        </div>
+      </div>
+
+      <div class="form-group">
+        <div class="form-label">Your Message</div>
+        <textarea class="form-input" id="feedback-message" placeholder="Tell us what you liked, what could be better, or describe the issue you ran into..."></textarea>
+      </div>
+
+      <button class="btn btn-primary btn-full" onclick="submitFeedback()">Submit Feedback</button>
+      <div id="feedback-thanks" class="figma-note" style="display:none;">
+        <strong>Thank you!</strong> Your feedback has been recorded for this session.
+      </div>
+    </div>
+  </div>
+
+  <!-- ═══ NEW ASSESSMENT MODAL ═══ -->
+  <div class="modal-overlay" id="modal-new">
+    <div class="modal-box">
+      <div class="modal-title">New Assessment</div>
+      <button class="modal-close" onclick="closeModal()">×</button>
+      <div class="form-group">
+        <div class="form-label">Select Activity</div>
+        <select class="form-input" id="modal-activity">
+          <option>Swimming</option><option>Cycling</option><option>Boxing</option>
+          <option>Yoga</option><option>Football</option><option>Weight Training</option>
+          <option>Tennis</option><option>Rock Climbing</option>
+        </select>
+      </div>
+      <button class="btn btn-primary btn-full" onclick="startFromModal()">Start Assessment →</button>
+    </div>
+  </div>
+
+  <!-- ═══ TERMS & CONDITIONS MODAL ═══ -->
+  <div class="modal-overlay" id="modal-terms">
+    <div class="modal-box" style="max-width:340px;">
+      <div class="modal-title">Terms &amp; Conditions</div>
+      <button class="modal-close" onclick="closeLegalModal('terms')">×</button>
+      <div class="legal-scroll">
+        <h4>1. Decision Support System Only</h4>
+        <p>Weakness Finder is a <strong>Decision Support System</strong>. It does not diagnose diseases, injuries, or medical conditions, and it is not a medical device.</p>
+
+        <h4>2. Basis of Recommendations</h4>
+        <p>Compatibility scores and suggested activities are generated from the information you provide (age, height, weight, health screening answers, and quiz responses) combined with general, evidence-informed scoring logic. Results are estimates, not clinical assessments.</p>
+
+        <h4>3. No Substitute for Professional Advice</h4>
+        <p>Always consult a qualified physician or healthcare professional before starting a new physical activity, especially if you have an existing medical condition.</p>
+
+        <h4>4. Limitation of Liability</h4>
+        <p>The developers of Weakness Finder are <strong>not responsible for any injury, harm, or loss</strong> arising from use or misuse of the application, reliance on its results, or failure to seek appropriate professional medical advice.</p>
+
+        <h4>5. Acceptance</h4>
+        <p>By creating an account, you confirm that you have read, understood, and agree to these Terms and Conditions and the accompanying Privacy Policy.</p>
+      </div>
+      <button class="btn btn-primary btn-full" onclick="closeLegalModal('terms')">Close</button>
+    </div>
+  </div>
+
+  <!-- ═══ PRIVACY POLICY MODAL ═══ -->
+  <div class="modal-overlay" id="modal-privacy">
+    <div class="modal-box" style="max-width:340px;">
+      <div class="modal-title">Privacy Policy</div>
+      <button class="modal-close" onclick="closeLegalModal('privacy')">×</button>
+      <div class="legal-scroll">
+        <h4>Information We Collect</h4>
+        <ul>
+          <li>Account info: name, email address</li>
+          <li>Profile info: age, sex, height, weight, fitness level, environment preference</li>
+          <li>Health screening responses (e.g. Asthma, heart condition, joint issues)</li>
+          <li>Assessment history: activities taken, quiz answers, and compatibility scores</li>
+        </ul>
+
+        <h4>How We Store &amp; Use Your Data</h4>
+        <p>Your data is stored securely in your account and used only to: (1) calculate your compatibility scores, (2) personalize recommendations, and (3) show your assessment history back to you.</p>
+
+        <h4>Sharing of Data</h4>
+        <p>We do <strong>not sell or share your personal data with third parties</strong> without your consent, except where required by law.</p>
+
+        <h4>Your Control</h4>
+        <p>You may update your profile at any time, and you may request deletion of your account and associated data by contacting support.</p>
+      </div>
+      <button class="btn btn-primary btn-full" onclick="closeLegalModal('privacy')">Close</button>
+    </div>
+  </div>
+
+  <!-- ═══ MEDICAL DISCLAIMER MODAL (shown before first assessment of a session) ═══ -->
+  <div class="modal-overlay" id="modal-disclaimer">
+    <div class="modal-box" style="max-width:340px;">
+      <div class="disclaimer-icon-badge">⚕️</div>
+      <div class="modal-title" style="text-align:center;">Medical Disclaimer</div>
+      <div class="legal-scroll" style="max-height:38vh;">
+        <p><strong>Weakness Finder is a Decision Support System.</strong> It is not intended to diagnose diseases or replace consultation with medical professionals.</p>
+        <p>The suitability results you receive are <strong>recommendations only</strong>, generated from the information you provide.</p>
+        <p>If you have an existing medical condition, please consult a qualified healthcare professional before engaging in any physical activity suggested by this app.</p>
+      </div>
+      <div class="legal-check-row" onclick="toggleDisclaimerCheck(event)">
+        <input type="checkbox" id="disclaimer-check" onclick="event.stopPropagation(); syncDisclaimerCheckbox();">
+        <span>I understand and acknowledge this disclaimer.</span>
+      </div>
+      <button class="btn btn-primary btn-full" id="disclaimer-continue-btn" onclick="confirmDisclaimer()" disabled>Continue to Assessment →</button>
+    </div>
+  </div>
+
+  <!-- Bottom Nav — lives outside every .screen so slide transitions never carry it along -->
+  <nav class="bottom-nav hidden" id="bottom-nav">
+    <button class="nav-item active" onclick="navTo('s-home',this)" aria-label="Home">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 10.5 12 3l9 7.5"/><path d="M5 9.5V21h5v-6h4v6h5V9.5"/></svg>
+    </button>
+    <button class="nav-item" onclick="goActivityUp()" aria-label="New Assessment">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="6"/><path d="M12 8v8M8 12h8"/></svg>
+    </button>
+    <button class="nav-item" onclick="navTo('s-profile-page',this)" aria-label="Profile">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="8" r="4"/><path d="M4 21c0-4 4-6 8-6s8 2 8 6"/></svg>
+    </button>
+  </nav>
+</div><!-- /phone -->
+
+<script>
+// ─────────────────────────────────────────
+// APP STATE
+// ─────────────────────────────────────────
+let qIndex = 0;
+let currentQuestions = [];
+let selectedActivityName = 'Swimming';
+let selectedActivityIcon = '🏊';
+let userAnswers = [];
+let myHealthProfile = [];
+let currentUser = null;
+let userProfile = {};
+let assessmentHistory = [];
+let sliderIdx = 0;
+let sliderTimer;
+let isNewUserSession = false;
+
+// ─────────────────────────────────────────
+// IN-APP ALERT (replaces window.alert so messages stay inside the phone frame,
+// matching the existing custom logout modal instead of a native browser popup)
+// ─────────────────────────────────────────
+window.showAppAlert = function(message, opts) {
+  opts = opts || {};
+  const titleEl = document.getElementById('app-alert-title');
+  const iconEl = document.getElementById('app-alert-icon');
+  const msgEl = document.getElementById('app-alert-message');
+  if (titleEl) titleEl.textContent = opts.title || 'Notice';
+  if (iconEl) iconEl.textContent = opts.icon || '⚠️';
+  if (msgEl) msgEl.textContent = message;
+  const modal = document.getElementById('app-alert-modal');
+  if (modal) modal.classList.add('open');
+};
+window.closeAppAlert = function() {
+  const modal = document.getElementById('app-alert-modal');
+  if (modal) modal.classList.remove('open');
+};
+
+// Turns raw Firebase Auth error objects/codes into short, friendly,
+// user-facing messages (wrong password, no account found, bad email, etc.)
+function friendlyAuthError(e) {
+  const code = (e && e.code) || '';
+  const map = {
+    'auth/invalid-email': 'That email address doesn\u2019t look right. Please check and try again.',
+    'auth/user-not-found': 'We couldn\u2019t find an account with that email.',
+    'auth/wrong-password': 'Incorrect password. Please try again.',
+    'auth/invalid-credential': 'Incorrect email or password. Please try again.',
+    'auth/invalid-login-credentials': 'Incorrect email or password. Please try again.',
+    'auth/too-many-requests': 'Too many attempts. Please wait a moment and try again.',
+    'auth/user-disabled': 'This account has been disabled. Please contact support.',
+    'auth/email-already-in-use': 'An account with this email already exists. Try logging in instead.',
+    'auth/weak-password': 'Your password is too weak. Use at least 6 characters.',
+    'auth/missing-password': 'Please enter your password.',
+    'auth/network-request-failed': 'Network error. Please check your connection and try again.',
+    'auth/popup-closed-by-user': 'Sign-in was cancelled before it finished.',
+  };
+  if (map[code]) return map[code];
+  // Fallback: strip the noisy "Firebase: ... (auth/code)." wrapper if present
+  const raw = (e && e.message) || 'Something went wrong. Please try again.';
+  return raw.replace(/^Firebase:\s*/i, '').replace(/\s*\(auth\/[a-z-]+\)\.?$/i, '.');
+}
+
+// ─────────────────────────────────────────
+// ACTIVITY DATA
+// ─────────────────────────────────────────
+const ACTIVITIES = [
+  // Cardio 8
+  { name:'Walking',             icon:'🚶', tag:'Cardio · Low Impact',        cat:'Cardio', keywords:['walk','stroll','steps','hike','casual'] },
+  { name:'Running',             icon:'🏃', tag:'Cardio · Endurance',         cat:'Cardio', keywords:['run','sprint','jog','speed'] },
+  { name:'Jogging',             icon:'🏃', tag:'Cardio · Outdoor',           cat:'Cardio', keywords:['jogging','run','fitness','park'] },
+  { name:'Cycling',             icon:'🚴', tag:'Cardio · Endurance',         cat:'Cardio', keywords:['bike','cycling','ride','outdoor'] },
+  { name:'Jump Rope',           icon:'🪢', tag:'Cardio · High Intensity',    cat:'Cardio', keywords:['jump rope','skipping','cardio'] },
+  { name:'Stair Climbing',      icon:'🪜', tag:'Cardio · Endurance',         cat:'Cardio', keywords:['stairs','climbing','steps'] },
+  { name:'HIIT',                icon:'⏱️', tag:'Cardio · Interval',          cat:'Cardio', keywords:['hiit','interval','workout'] },
+  { name:'Dance Fitness',       icon:'💃', tag:'Cardio · Fun Workout',       cat:'Cardio', keywords:['dance','zumba','fitness','music'] },
+
+  // Gym 8
+  { name:'Weight Training',     icon:'🏋️', tag:'Gym · Strength',             cat:'Gym', keywords:['weights','strength','gym','lifting'] },
+  { name:'Powerlifting',        icon:'🏋️‍♂️', tag:'Gym · Strength',             cat:'Gym', keywords:['powerlifting','barbell','strength'] },
+  { name:'Weightlifting',       icon:'🏋️‍♂️', tag:'Gym · Olympic Lifting',      cat:'Gym', keywords:['weightlifting','snatch','clean'] },
+  { name:'Bodybuilding',        icon:'💪', tag:'Gym · Muscle Building',      cat:'Gym', keywords:['bodybuilding','muscle','gym'] },
+  { name:'CrossFit',            icon:'🏋️‍♀️', tag:'Gym · Functional',           cat:'Gym', keywords:['crossfit','functional','conditioning'] },
+  { name:'Calisthenics',        icon:'🤸', tag:'Gym · Bodyweight',           cat:'Gym', keywords:['calisthenics','bodyweight','pullup'] },
+  { name:'Functional Training', icon:'🤸', tag:'Gym · Mobility',             cat:'Gym', keywords:['functional','training','fitness'] },
+  { name:'Resistance Training', icon:'🏋️', tag:'Gym · Strength',             cat:'Gym', keywords:['resistance','bands','weights'] },
+
+  // Water 7
+  { name:'Swimming',            icon:'🏊', tag:'Water · Full Body',          cat:'Water', keywords:['swim','pool','freestyle'] },
+  { name:'Surfing',             icon:'🏄', tag:'Water · Adventure',          cat:'Water', keywords:['surf','waves','ocean'] },
+  { name:'Rowing',              icon:'🚣', tag:'Water · Endurance',          cat:'Water', keywords:['rowing','boat','water'] },
+  { name:'Kayaking',            icon:'🛶', tag:'Water · Adventure',          cat:'Water', keywords:['kayak','river','water'] },
+  { name:'Canoeing',            icon:'🛶', tag:'Water · Outdoor',            cat:'Water', keywords:['canoe','lake','river'] },
+  { name:'Paddle Boarding',     icon:'🏄', tag:'Water · Balance',            cat:'Water', keywords:['paddle board','sup','water'] },
+  { name:'Water Aerobics',      icon:'🤽', tag:'Water · Low Impact',         cat:'Water', keywords:['water aerobics','pool','fitness'] },
+
+  // Wellness 5
+  { name:'Yoga',                icon:'🧘', tag:'Wellness · Flexibility',     cat:'Wellness', keywords:['yoga','stretch','mindfulness'] },
+  { name:'Pilates',             icon:'🤸', tag:'Wellness · Core',            cat:'Wellness', keywords:['pilates','core','stretch'] },
+  { name:'Tai Chi',             icon:'🥋', tag:'Wellness · Balance',         cat:'Wellness', keywords:['tai chi','balance','relax'] },
+  { name:'Meditation',          icon:'🧘', tag:'Wellness · Mindfulness',     cat:'Wellness', keywords:['meditation','mindfulness','calm'] },
+  { name:'Stretching',          icon:'🤸', tag:'Wellness · Flexibility',     cat:'Wellness', keywords:['stretch','mobility','flexibility'] },
+
+  // Sports 21
+  { name:'Football',            icon:'⚽', tag:'Sports · Team',              cat:'Sports', keywords:['football','soccer','goal'] },
+  { name:'Basketball',          icon:'🏀', tag:'Sports · Team',              cat:'Sports', keywords:['basketball','hoops','nba'] },
+  { name:'Volleyball',          icon:'🏐', tag:'Sports · Team',              cat:'Sports', keywords:['volleyball','spike','serve'] },
+  { name:'Badminton',           icon:'🏸', tag:'Sports · Racquet',           cat:'Sports', keywords:['badminton','shuttle','racket'] },
+  { name:'Table Tennis',        icon:'🏓', tag:'Sports · Racquet',           cat:'Sports', keywords:['ping pong','table tennis','paddle'] },
+  { name:'Tennis',              icon:'🎾', tag:'Sports · Racquet',           cat:'Sports', keywords:['tennis','serve','racket'] },
+  { name:'Boxing',              icon:'🥊', tag:'Sports · Combat',            cat:'Sports', keywords:['boxing','punch','ring'] },
+  { name:'Taekwondo',           icon:'🥋', tag:'Sports · Martial Arts',      cat:'Sports', keywords:['taekwondo','kick','martial arts'] },
+  { name:'Karate',              icon:'🥋', tag:'Sports · Martial Arts',      cat:'Sports', keywords:['karate','kata','martial arts'] },
+  { name:'Judo',                icon:'🥋', tag:'Sports · Martial Arts',      cat:'Sports', keywords:['judo','throw','grappling'] },
+  { name:'Wrestling',           icon:'🤼', tag:'Sports · Combat',            cat:'Sports', keywords:['wrestling','grappling','combat'] },
+  { name:'Muay Thai',           icon:'🥊', tag:'Sports · Combat',            cat:'Sports', keywords:['muay thai','kickboxing','combat'] },
+  { name:'Baseball',            icon:'⚾', tag:'Sports · Team',              cat:'Sports', keywords:['baseball','bat','pitch'] },
+  { name:'Softball',            icon:'🥎', tag:'Sports · Team',              cat:'Sports', keywords:['softball','bat','field'] },
+  { name:'Handball',            icon:'🤾', tag:'Sports · Team',              cat:'Sports', keywords:['handball','throw','court'] },
+  { name:'Archery',             icon:'🏹', tag:'Sports · Precision',         cat:'Sports', keywords:['archery','bow','target'] },
+  { name:'Golf',                icon:'⛳', tag:'Sports · Precision',         cat:'Sports', keywords:['golf','club','hole'] },
+  { name:'Bowling',             icon:'🎳', tag:'Sports · Precision',         cat:'Sports', keywords:['bowling','pins','lane'] },
+  { name:'Rock Climbing',       icon:'🧗', tag:'Sports · Adventure',         cat:'Sports', keywords:['climb','wall','bouldering'] },
+  { name:'Hiking',              icon:'🥾', tag:'Sports · Outdoor',           cat:'Sports', keywords:['hiking','trail','mountain'] },
+  { name:'Skateboarding',       icon:'🛹', tag:'Sports · Extreme',           cat:'Sports', keywords:['skateboard','tricks','street'] },
+];
+
+const ALT_DATA = { //49
+  'Swimming':       [{n:'Cycling',icon:'🚴',r:'Low impact, no breathing risk.',score:91,col:'var(--accent)'},{n:'Yoga',icon:'🧘',r:'Breathing control, calming, low risk.',score:87,col:'var(--accent2)'},{n:'Weight Training',icon:'🏋️',r:'Indoors, no cardio stress.',score:83,col:'#4F82C8'}],
+  'Boxing':         [{n:'Swimming',icon:'🏊',r:'Full body, lower joint stress.',score:88,col:'var(--accent)'},{n:'Cycling',icon:'🚴',r:'Great cardio, less contact.',score:85,col:'var(--accent2)'},{n:'Yoga',icon:'🧘',r:'Builds focus, breath control.',score:80,col:'#4F82C8'}],
+  'Cycling':        [{n:'Swimming',icon:'🏊',r:'Full body workout, zero joint impact.',score:90,col:'var(--accent)'},{n:'Yoga',icon:'🧘',r:'Builds flexibility, active recovery.',score:85,col:'var(--accent2)'},{n:'Tennis',icon:'🎾',r:'Fun cardio alternative.',score:78,col:'#4F82C8'}],
+  'Yoga':           [{n:'Swimming',icon:'🏊',r:'Full body, meditative rhythm.',score:88,col:'var(--accent)'},{n:'Cycling',icon:'🚴',r:'Steady-state cardio, relaxing.',score:82,col:'var(--accent2)'},{n:'Rock Climbing',icon:'🧗',r:'Strength + problem-solving.',score:76,col:'#4F82C8'}],
+  'Football':       [{n:'Running',icon:'🏃',r:'Improves endurance and speed.',score:87,col:'var(--accent)'},{n:'Tennis',icon:'🎾',r:'Agility-based, lower contact.',score:83,col:'var(--accent2)'},{n:'Swimming',icon:'🏊',r:'Zero impact on joints.',score:80,col:'#4F82C8'}],
+  'Weight Training':[{n:'Rock Climbing',icon:'🧗',r:'Functional strength, exciting.',score:89,col:'var(--accent)'},{n:'Swimming',icon:'🏊',r:'Full body resistance, low impact.',score:84,col:'var(--accent2)'},{n:'Cycling',icon:'🚴',r:'Cardio complement, leg strength.',score:79,col:'#4F82C8'}],
+  'Tennis':         [{n:'Badminton',icon:'🏸',r:'Similar racquet mechanics, faster.',score:91,col:'var(--accent)'},{n:'Cycling',icon:'🚴',r:'Cardio base without wrist strain.',score:85,col:'var(--accent2)'},{n:'Swimming',icon:'🏊',r:'Full body recovery sport.',score:80,col:'#4F82C8'}],
+  'Rock Climbing':  [{n:'Weight Training',icon:'🏋️',r:'Build grip and upper body.',score:90,col:'var(--accent)'},{n:'Yoga',icon:'🧘',r:'Flexibility for climbing moves.',score:85,col:'var(--accent2)'},{n:'Swimming',icon:'🏊',r:'Safe full-body conditioning.',score:79,col:'#4F82C8'}],
+  'Basketball':     [{n:'Running',icon:'🏃',r:'Improves endurance and speed.',score:91,col:'var(--accent)'},{n:'Football',icon:'⚽',r:'Similar teamwork and agility.',score:88,col:'var(--accent2)'},{n:'Cycling',icon:'🚴',r:'Great leg conditioning with lower joint impact.',score:84,col:'#4F82C8'}],
+  'Volleyball':     [{n:'Basketball',icon:'🏀',r:'Develops jumping ability, coordination, and teamwork.',score:92,col:'var(--accent)'},{n:'Badminton',icon:'🏸',r:'Improves agility, reaction time, and footwork.',score:88,col:'var(--accent2)'},{n:'Running',icon:'🏃',r:'Builds endurance for longer matches.',score:85,col:'#4F82C8'}],
+  'Badminton':      [{n:'Table Tennis',icon:'🏓',r:'Enhances reflexes and hand-eye coordination.',score:91,col:'var(--accent)'},{n:'Tennis',icon:'🎾',r:'Develops racket control and footwork.',score:89,col:'var(--accent2)'},{n:'Volleyball',icon:'🏐',r:'Improves agility and quick reactions.',score:84,col:'#4F82C8'}],
+  'Table Tennis':   [{n:'Badminton',icon:'🏸',r:'Improves reaction speed and coordination.',score:92,col:'var(--accent)'},{n:'Tennis',icon:'🎾',r:'Builds racket skills and precision.',score:89,col:'var(--accent2)'},{n:'Archery',icon:'🏹',r:'Develops focus and hand control.',score:83,col:'#4F82C8'}],
+  'Taekwondo':      [{n:'Boxing',icon:'🥊',r:'Builds striking skills and endurance.',score:93,col:'var(--accent)'},{n:'Running',icon:'🏃',r:'Improves stamina and lower-body endurance.',score:88,col:'var(--accent2)'},{n:'Yoga',icon:'🧘',r:'Enhances flexibility and balance.',score:86,col:'#4F82C8'}],
+  'Archery':        [{n:'Golf',icon:'⛳',r:'Requires concentration, precision, and patience.',score:91,col:'var(--accent)'},{n:'Table Tennis',icon:'🏓',r:'Improves hand-eye coordination.',score:86,col:'var(--accent2)'},{n:'Bowling',icon:'🎳',r:'Develops aim and controlled movements.',score:83,col:'#4F82C8'}],
+  'Golf':           [{n:'Archery',icon:'🏹',r:'Improves precision and focus.',score:90,col:'var(--accent)'},{n:'Bowling',icon:'🎳',r:'Requires controlled movements and accuracy.',score:86,col:'var(--accent2)'},{n:'Walking',icon:'🚶',r:'Builds endurance for long rounds.',score:82,col:'#4F82C8'}],
+  'Bowling':        [{n:'Golf',icon:'⛳',r:'Both emphasize precision and controlled technique.',score:89,col:'var(--accent)'},{n:'Archery',icon:'🏹',r:'Develops focus and consistent accuracy.',score:87,col:'var(--accent2)'},{n:'Table Tennis',icon:'🏓',r:'Improves hand-eye coordination and timing.',score:84,col:'#4F82C8'}],
+  'Baseball':       [{n:'Softball',icon:'🥎',r:'Similar team sport with lighter gameplay.',score:94,col:'var(--accent)'},{n:'Handball',icon:'🤾',r:'Develops teamwork and coordination.',score:89,col:'var(--accent2)'},{n:'Cycling',icon:'🚴',r:'Builds endurance with low joint impact.',score:84,col:'#4F82C8'}],
+  'Softball':       [{n:'Baseball',icon:'⚾',r:'Very similar skills and gameplay.',score:94,col:'var(--accent)'},{n:'Handball',icon:'🤾',r:'Improves agility and teamwork.',score:88,col:'var(--accent2)'},{n:'Walking',icon:'🚶',r:'Light recovery activity.',score:82,col:'#4F82C8'}],
+  'Handball':       [{n:'Volleyball',icon:'🏐',r:'Excellent for teamwork and reflexes.',score:91,col:'var(--accent)'},{n:'Basketball',icon:'🏀',r:'Enhances agility and coordination.',score:89,col:'var(--accent2)'},{n:'Cycling',icon:'🚴',r:'Good cardio conditioning.',score:84,col:'#4F82C8'}],
+  'Karate':         [{n:'Taekwondo',icon:'🥋',r:'Similar martial arts discipline.',score:96,col:'var(--accent)'},{n:'Yoga',icon:'🧘',r:'Improves balance and flexibility.',score:88,col:'var(--accent2)'},{n:'Walking',icon:'🚶',r:'Light recovery exercise.',score:81,col:'#4F82C8'}],
+  'Judo':           [{n:'Karate',icon:'🥋',r:'Develops discipline and body control.',score:92,col:'var(--accent)'},{n:'Weight Training',icon:'🏋️',r:'Builds strength for throws.',score:89,col:'var(--accent2)'},{n:'Yoga',icon:'🧘',r:'Improves flexibility.',score:84,col:'#4F82C8'}],
+  'Wrestling':      [{n:'Judo',icon:'🥋',r:'Shares grappling techniques.',score:94,col:'var(--accent)'},{n:'Weight Training',icon:'🏋️',r:'Increases strength and power.',score:90,col:'var(--accent2)'},{n:'Running',icon:'🏃',r:'Improves conditioning.',score:85,col:'#4F82C8'}],
+  'Muay Thai':      [{n:'Boxing',icon:'🥊',r:'Excellent striking alternative.',score:95,col:'var(--accent)'},{n:'Karate',icon:'🥋',r:'Improves discipline and technique.',score:89,col:'var(--accent2)'},{n:'Yoga',icon:'🧘',r:'Enhances flexibility and recovery.',score:83,col:'#4F82C8'}],
+  'Hiking':         [{n:'Walking',icon:'🚶',r:'Great preparation for longer trails.',score:93,col:'var(--accent)'},{n:'Cycling',icon:'🚴',r:'Builds endurance.',score:88,col:'var(--accent2)'},{n:'Running',icon:'🏃',r:'Improves cardiovascular fitness.',score:84,col:'#4F82C8'}],
+  'Skateboarding':  [{n:'Cycling',icon:'🚴',r:'Improves balance and leg endurance.',score:89,col:'var(--accent)'},{n:'Running',icon:'🏃',r:'Builds stamina.',score:85,col:'var(--accent2)'},{n:'Walking',icon:'🚶',r:'Good active recovery.',score:80,col:'#4F82C8'}],
+  'Surfing':        [{n:'Swimming',icon:'🏊',r:'Builds water confidence and endurance.',score:95,col:'var(--accent)'},{n:'Yoga',icon:'🧘',r:'Improves balance and flexibility.',score:90,col:'var(--accent2)'},{n:'Cycling',icon:'🚴',r:'Excellent cardio training.',score:84,col:'#4F82C8'}],
+  'Calisthenics':   [{n:'Weight Training',icon:'🏋️',r:'Develops overall strength.',score:91,col:'var(--accent)'},{n:'Yoga',icon:'🧘',r:'Improves mobility and flexibility.',score:88,col:'var(--accent2)'},{n:'Running',icon:'🏃',r:'Enhances endurance.',score:83,col:'#4F82C8'}],
+  'CrossFit':       [{n:'Weight Training',icon:'🏋️',r:'Strength-focused training.',score:93,col:'var(--accent)'},{n:'Running',icon:'🏃',r:'Boosts endurance.',score:88,col:'var(--accent2)'},{n:'Cycling',icon:'🚴',r:'Low-impact conditioning.',score:84,col:'#4F82C8'}],
+  'Weightlifting':  [{n:'CrossFit',icon:'🏋️',r:'Combines strength and conditioning.',score:92,col:'var(--accent)'},{n:'Calisthenics',icon:'💪',r:'Improves body control and strength.',score:88,col:'var(--accent2)'},{n:'Yoga',icon:'🧘',r:'Supports flexibility and recovery.',score:83,col:'#4F82C8'}],
+  'Jogging':        [{n:'Running',icon:'🏃',r:'Builds endurance and stamina.',score:94,col:'var(--accent)'},{n:'Walking',icon:'🚶',r:'Great for active recovery.',score:89,col:'var(--accent2)'},{n:'Cycling',icon:'🚴',r:'Improves cardiovascular fitness.',score:84,col:'#4F82C8'}],
+  'Jump Rope':      [{n:'HIIT',icon:'⏱️',r:'High-intensity cardio training.',score:93,col:'var(--accent)'},{n:'Running',icon:'🏃',r:'Improves endurance and speed.',score:88,col:'var(--accent2)'},{n:'Boxing',icon:'🥊',r:'Enhances footwork and agility.',score:84,col:'#4F82C8'}],
+  'Stair Climbing': [{n:'Running',icon:'🏃',r:'Develops leg endurance.',score:91,col:'var(--accent)'},{n:'Walking',icon:'🚶',r:'Lower-impact endurance training.',score:87,col:'var(--accent2)'},{n:'Cycling',icon:'🚴',r:'Strengthens lower body.',score:83,col:'#4F82C8'}],
+  'HIIT':           [{n:'Jump Rope',icon:'🪢',r:'Excellent interval cardio.',score:94,col:'var(--accent)'},{n:'CrossFit',icon:'🏋️',r:'High-intensity functional workout.',score:91,col:'var(--accent2)'},{n:'Running',icon:'🏃',r:'Boosts cardiovascular endurance.',score:86,col:'#4F82C8'}],
+  'Dance Fitness':  [{n:'HIIT',icon:'⏱️',r:'Fun cardio alternative.',score:90,col:'var(--accent)'},{n:'Walking',icon:'🚶',r:'Easy recovery activity.',score:86,col:'var(--accent2)'},{n:'Cycling',icon:'🚴',r:'Improves endurance.',score:82,col:'#4F82C8'}],
+  'Powerlifting':   [{n:'Weightlifting',icon:'🏋️‍♂️',r:'Focuses on maximal strength.',score:95,col:'var(--accent)'},{n:'Weight Training',icon:'🏋️',r:'Builds overall strength.',score:91,col:'var(--accent2)'},{n:'CrossFit',icon:'🏋️',r:'Improves functional power.',score:86,col:'#4F82C8'}],
+  'Bodybuilding':   [{n:'Weight Training',icon:'🏋️',r:'Builds muscle effectively.',score:94,col:'var(--accent)'},{n:'Calisthenics',icon:'💪',r:'Improves muscle control.',score:89,col:'var(--accent2)'},{n:'Weightlifting',icon:'🏋️‍♂️',r:'Develops strength.',score:85,col:'#4F82C8'}],
+  'Functional Training': [{n:'CrossFit',icon:'🏋️',r:'Improves functional fitness.',score:92,col:'var(--accent)'},{n:'Calisthenics',icon:'💪',r:'Enhances body control.',score:88,col:'var(--accent2)'},{n:'Weight Training',icon:'🏋️',r:'Builds strength foundation.',score:84,col:'#4F82C8'}],
+  'Resistance Training': [{n:'Weight Training',icon:'🏋️',r:'Strength-based exercise.',score:94,col:'var(--accent)'},{n:'Bodybuilding',icon:'💪',r:'Supports muscle growth.',score:89,col:'var(--accent2)'},{n:'Calisthenics',icon:'💪',r:'Improves muscular endurance.',score:85,col:'#4F82C8'}],
+  'Rowing':         [{n:'Swimming',icon:'🏊',r:'Excellent full-body workout.',score:93,col:'var(--accent)'},{n:'Kayaking',icon:'🛶',r:'Similar upper-body movement.',score:90,col:'var(--accent2)'},{n:'Cycling',icon:'🚴',r:'Builds endurance.',score:84,col:'#4F82C8'}],
+  'Kayaking':       [{n:'Canoeing',icon:'🛶',r:'Very similar paddling activity.',score:95,col:'var(--accent)'},{n:'Rowing',icon:'🚣',r:'Develops upper-body endurance.',score:89,col:'var(--accent2)'},{n:'Swimming',icon:'🏊',r:'Improves water confidence.',score:84,col:'#4F82C8'}],
+  'Canoeing':       [{n:'Kayaking',icon:'🛶',r:'Closely related paddling sport.',score:95,col:'var(--accent)'},{n:'Rowing',icon:'🚣',r:'Strengthens arms and back.',score:89,col:'var(--accent2)'},{n:'Swimming',icon:'🏊',r:'Great complementary water activity.',score:84,col:'#4F82C8'}],
+  'Paddle Boarding':[{n:'Surfing',icon:'🏄',r:'Excellent balance training.',score:94,col:'var(--accent)'},{n:'Swimming',icon:'🏊',r:'Improves water skills.',score:89,col:'var(--accent2)'},{n:'Kayaking',icon:'🛶',r:'Builds upper-body endurance.',score:84,col:'#4F82C8'}],
+  'Water Aerobics': [{n:'Swimming',icon:'🏊',r:'Low-impact water exercise.',score:95,col:'var(--accent)'},{n:'Walking',icon:'🚶',r:'Gentle active movement.',score:87,col:'var(--accent2)'},{n:'Yoga',icon:'🧘',r:'Supports flexibility.',score:83,col:'#4F82C8'}],
+  'Pilates':        [{n:'Yoga',icon:'🧘',r:'Improves flexibility and posture.',score:95,col:'var(--accent)'},{n:'Stretching',icon:'🤸',r:'Enhances mobility.',score:90,col:'var(--accent2)'},{n:'Meditation',icon:'🧠',r:'Promotes relaxation.',score:84,col:'#4F82C8'}],
+  'Tai Chi':        [{n:'Yoga',icon:'🧘',r:'Improves balance and flexibility.',score:93,col:'var(--accent)'},{n:'Meditation',icon:'🧠',r:'Encourages mindfulness.',score:89,col:'var(--accent2)'},{n:'Stretching',icon:'🤸',r:'Maintains mobility.',score:84,col:'#4F82C8'}],
+  'Meditation':     [{n:'Yoga',icon:'🧘',r:'Promotes relaxation and focus.',score:94,col:'var(--accent)'},{n:'Breathing Exercises',icon:'🌬️',r:'Encourages calm breathing.',score:91,col:'var(--accent2)'},{n:'Tai Chi',icon:'🥋',r:'Mind-body wellness.',score:86,col:'#4F82C8'}],
+  'Stretching':     [{n:'Yoga',icon:'🧘',r:'Improves flexibility.',score:94,col:'var(--accent)'},{n:'Pilates',icon:'🤸',r:'Strengthens core and mobility.',score:89,col:'var(--accent2)'},{n:'Walking',icon:'🚶',r:'Good recovery exercise.',score:84,col:'#4F82C8'}],
+  'Walking':        [{n:'Jogging',icon:'🏃',r:'A natural progression from walking to improve endurance.',score:94,col:'var(--accent)'},{n:'Cycling',icon:'🚴',r:'Low-impact cardio that builds stamina.',score:89,col:'var(--accent2)'},{n:'Yoga',icon:'🧘',r:'Improves flexibility and supports active recovery.',score:84,col:'#4F82C8'}],
+  'Running':        [{n:'Jogging',icon:'🏃',r:'A lighter alternative that builds endurance safely.',score:93,col:'var(--accent)'},{n:'HIIT',icon:'⏱️',r:'Boosts speed, power, and cardiovascular fitness.',score:90,col:'var(--accent2)'},{n:'Cycling',icon:'🚴',r:'Provides low-impact cardio for recovery days.',score:85,col:'#4F82C8'}],
+};
+
+// ─────────────────────────────────────────
+// ASSESSMENT QUESTION BANK
+// ─────────────────────────────────────────
+// Refactored so that:
+//   1. GENERAL QUESTIONS (asked once, before the activity-specific block) cover
+//      Health Screening, Lifestyle, and Preferences — these apply to every
+//      activity because they assess the *person*, not the sport.
+//   2. ACTIVITY QUESTIONS (2–5 items) cover ONLY the physical demands that are
+//      specific to that activity (joint loading pattern, injury profile, etc).
+//   3. Fitness Level (Beginner/Moderate/Active/Athlete) is collected once during
+//      Profile Setup and is NOT used to swap out question sets anymore — it is
+//      simply stored on userProfile.fitnessLevel as a factor for later scoring.
+//   4. Every question keeps the same {q, opts, weights} shape used by the rest
+//      of the app (updateQuiz, nextQ, computeAndShowResults) so no other part
+//      of the system needs to change.
+//
+// NOTE: Per current scope, this section only ORGANIZES the question data.
+// The scoring/weighting formula itself is left as-is for a future pass —
+// see computeAndShowResults() below, which is untouched.
+
+// ── GENERAL QUESTIONS (asked for every activity) ──────────────────────────
+const generalQuestions = [
+  // HEALTH SCREENING — adapted from the PAR-Q+ (Physical Activity Readiness
+  // Questionnaire for Everyone; Warburton, Jamnik, Bredin & Gledhill, 2011),
+  // the standard pre-activity screening tool used to flag people who should
+  // get medical clearance before starting or changing an exercise routine.
+  {
+    section: 'Health Screening',
+    q: 'Has a doctor ever said you have a heart condition and recommended only physician-approved physical activity?',
+    opts: ['No', 'Not sure / never evaluated', 'Yes'],
+    weights: [0, -10, -35]
+  },
+  {
+    section: 'Health Screening',
+    q: 'Do you feel chest pain or become unusually short of breath during physical activity?',
+    opts: ['No', 'Occasionally / mildly', 'Yes, frequently'],
+    weights: [0, -15, -35]
+  },
+  {
+    section: 'Health Screening',
+    q: 'Do you have a bone, joint, or soft-tissue problem that could be made worse by a change in physical activity?',
+    opts: ['No', 'Minor / currently managed', 'Yes, significant'],
+    weights: [0, -10, -30]
+  },
+  {
+    section: 'Health Screening',
+    q: 'Do you ever feel dizzy, lose your balance, or lose consciousness?',
+    opts: ['Never', 'Rarely', 'Frequently'],
+    weights: [0, -10, -30]
+  },
+  {
+    section: 'Health Screening',
+    q: 'Are you currently taking medication for blood pressure or a heart condition?',
+    opts: ['No', 'Yes, and it is well-controlled', 'Yes, and it is not well-controlled'],
+    weights: [0, -5, -25]
+  },
+  // LIFESTYLE — general physical activity level, based on the WHO 2020
+  // Guidelines on Physical Activity and Sedentary Behaviour (150+ min/week
+  // of moderate activity as the baseline for "sufficiently active"). This is
+  // intentionally separate from the Fitness Level chip in Profile Setup —
+  // that one is a self-label, this one is a concrete weekly frequency used
+  // to sanity-check it.
+  {
+    section: 'Lifestyle',
+    q: 'On average, how many days per week do you currently do at least 30 minutes of structured physical activity?',
+    opts: ['4 or more days', '1–3 days', 'Rarely or never'],
+    weights: [10, 0, -10]
+  },
+  // PREFERENCES — a person's core motivation affects adherence and enjoyment
+  // (Self-Determination Theory, Deci & Ryan, 2000), which is why the results
+  // screen tracks an "Enjoyment Fit" score separately from physical fit.
+  {
+    section: 'Preferences',
+    q: 'What best describes your main motivation for trying this activity?',
+    opts: ['Health & fitness', 'Social / recreational enjoyment', 'Competitive performance'],
+    weights: [5, 5, 5]
+  }
+];
+
+// ── ACTIVITY QUESTIONS (2–5 items, specific to that sport's physical demands) ──
+const activityQuestions = {
+
+  //Cardio
+    'Running': [
+    { q: 'Do you have knee, hip, or ankle joint pain?', opts: ['No', 'Mild, occasional', 'Yes, chronic'], weights: [0, -10, -30] },
+    { q: 'Do you have a history of shin splints or stress fractures?', opts: ['No', 'Past issue, healed', 'Yes, active issue'], weights: [0, -10, -30] },
+    { q: 'Can you sustain continuous running for 20+ minutes?', opts: ['Yes, comfortably', 'With effort / walk breaks', 'No, not yet'], weights: [10, 0, -15] }],
+  
+    'Walking': [
+    { q: 'Do you have lower limb joint pain that limits how far you can walk?', opts: ['No', 'Mild, occasional', 'Yes, significant'], weights: [0, -10, -25] },
+    { q: 'Do you have balance issues that increase fall risk while walking outdoors?', opts: ['No', 'Mild, occasional', 'Yes, significant'], weights: [0, -10, -25] }],
+  
+    'Jogging': [
+    { q: 'Can you jog continuously for at least 20 minutes?', opts: ['Yes, comfortably', 'Only with short breaks', 'No, I get tired quickly'], weights: [10, -5, -30] },
+    { q: 'Do you experience knee or ankle pain while jogging?', opts: ['No', 'Sometimes', 'Yes, often'], weights: [0, -10, -25] },
+    { q: 'Can you maintain a steady jogging pace without stopping?', opts: ['Yes', 'Sometimes', 'No'], weights: [10, -5, -20] }],
+  
+    'Jump Rope': [
+    { q: 'Can you jump rope continuously for at least 2 minutes?', opts: ['Yes, easily', 'Only about 1 minute', 'No'], weights: [10, -5, -30] },
+    { q: 'Do you lose balance while jumping rope?', opts: ['Rarely', 'Sometimes', 'Often'], weights: [10, -5, -25] },
+    { q: 'Do your knees or ankles hurt after jumping rope?', opts: ['No', 'Occasionally', 'Yes, frequently'], weights: [0, -10, -30] }],
+  
+    'Stair Climbing': [
+    { q: 'Can you climb three or more flights of stairs without stopping?', opts: ['Yes', 'With one short rest', 'No'], weights: [10, -5, -30] },
+    { q: 'Do you feel shortness of breath when climbing stairs?', opts: ['Rarely', 'Sometimes', 'Often'], weights: [10, -5, -25] },
+    { q: 'Do your knees hurt when climbing stairs?', opts: ['No', 'Occasionally', 'Yes, frequently'], weights: [0, -10, -30] }],
+  
+    'HIIT': [
+    { q: 'Can you perform high-intensity exercise for at least 15 minutes?', opts: ['Yes', 'Only part of the session', 'No'], weights: [10, -5, -30] },
+    { q: 'Do you recover quickly between exercise intervals?', opts: ['Yes', 'Sometimes', 'No'], weights: [10, -5, -25] },
+    { q: 'Do you experience dizziness during intense workouts?', opts: ['No', 'Occasionally', 'Yes, often'], weights: [0, -10, -30] }],
+  
+    'Dance Fitness': [
+    { q: 'Can you follow dance routines for at least 20 minutes?', opts: ['Yes', 'With some difficulty', 'No'], weights: [10, -5, -30] },
+    { q: 'Can you keep up with fast-paced dance movements?', opts: ['Yes', 'Sometimes', 'Rarely'], weights: [10, -5, -25] },
+    { q: 'Do you experience joint pain while dancing?', opts: ['No', 'Occasionally', 'Yes, often'], weights: [0, -10, -30] }],
+    
+    'Cycling': [
+    { q: 'Do you have knee or hip joint pain?', opts: ['No', 'Mild, occasional', 'Yes, chronic'], weights: [0, -10, -25] },
+    { q: 'How is your balance and coordination while riding?', opts: ['Very good', 'Average', 'Poor'], weights: [10, 0, -15] },
+    { q: 'Do you have access to a properly fitted bicycle?', opts: ['Yes', 'Can rent/borrow one', 'No access'], weights: [5, 0, -10] }],
+
+
+  //Gym
+    'Weight Training': [
+    { q: 'Do you have lower back pain or a history of lower back injury?', opts: ['No', 'Mild, occasional', 'Yes, chronic'], weights: [0, -10, -30] },
+    { q: 'Do you have shoulder impingement or rotator cuff issues?', opts: ['No', 'Mild, occasional', 'Yes, chronic'], weights: [0, -10, -25] },
+    {q:'Can you run up and down the court for several minutes without stopping?',opts:['Yes','With short rests','No'],weights:[10,0,-15]},],
+
+    'Powerlifting': [
+    { q: 'Can you safely lift heavy weights using proper form?', opts: ['Yes', 'Sometimes', 'No'], weights: [10, -5, -30] },
+    { q: 'Do you experience lower back pain during heavy lifts?', opts: ['No', 'Occasionally', 'Yes, frequently'], weights: [0, -10, -30] },
+    { q: 'Can you complete compound lifts like squats or deadlifts confidently?', opts: ['Yes', 'With assistance', 'No'], weights: [10, -5, -25] }],
+
+    'Weightlifting': [
+    { q: 'Can you perform Olympic lifts with proper technique?', opts: ['Yes', 'Somewhat', 'No'], weights: [10, -5, -30] },
+    { q: 'Do you have shoulder or wrist discomfort while lifting?', opts: ['No', 'Occasionally', 'Yes, often'], weights: [0, -10, -30] },
+    { q: 'Can you lift weights overhead with good balance?', opts: ['Yes', 'Sometimes', 'No'], weights: [10, -5, -25] }],
+    'Bodybuilding': [
+    { q: 'Can you complete a full strength-training workout without excessive fatigue?', opts: ['Yes', 'With short rests', 'No'], weights: [10, -5, -30] },
+    { q: 'Do you experience muscle or joint pain after resistance training?', opts: ['Rarely', 'Sometimes', 'Often'], weights: [10, -5, -25] },
+    { q: 'Can you maintain proper lifting form throughout your workout?', opts: ['Yes', 'Most of the time', 'No'], weights: [10, -5, -20] }],
+
+    'CrossFit': [
+    { q: 'Can you perform high-intensity workouts safely?', opts: ['Yes', 'Sometimes', 'No'], weights: [10, -5, -30] },
+    { q: 'Do you recover well between intense exercise sessions?', opts: ['Yes', 'Sometimes', 'No'], weights: [10, -5, -25] },
+    { q: 'Do you experience dizziness or severe fatigue during workouts?', opts: ['No', 'Occasionally', 'Yes, often'], weights: [0, -10, -30] }],
+
+    'Calisthenics': [
+    { q: 'Can you perform basic bodyweight exercises like push-ups or squats?', opts: ['Yes', 'A few repetitions', 'No'], weights: [10, -5, -30] },
+    { q: 'Can you support your body weight using your arms?', opts: ['Yes', 'Sometimes', 'No'], weights: [10, -5, -25] },
+    { q: 'Do you experience wrist or shoulder pain during bodyweight exercises?', opts: ['No', 'Occasionally', 'Yes, often'], weights: [0, -10, -30] }],
+
+    'Functional Training': [
+    { q: 'Can you perform movements that involve lifting, pushing, and pulling comfortably?', opts: ['Yes', 'Sometimes', 'No'], weights: [10, -5, -30] },
+    { q: 'Do you have difficulty maintaining balance during exercise?', opts: ['No', 'Occasionally', 'Yes, often'], weights: [10, -5, -25] },
+    { q: 'Do you experience joint pain during functional movements?', opts: ['No', 'Sometimes', 'Yes, frequently'], weights: [0, -10, -30] }],
+
+    'Resistance Training': [
+    { q: 'Can you complete resistance exercises using weights or bands?', opts: ['Yes', 'With some difficulty', 'No'], weights: [10, -5, -30] },
+    { q: 'Do you experience muscle strain after resistance training?', opts: ['Rarely', 'Sometimes', 'Often'], weights: [10, -5, -25] },
+    { q: 'Can you perform multiple sets without excessive fatigue?', opts: ['Yes', 'Sometimes', 'No'], weights: [10, -5, -20] }],
+
+  //Water
+    'Swimming': [
+    { q: 'Can you float or stay afloat without support for at least 10 seconds?', opts: ['Yes, easily', 'Only with floaters/support', 'No, I sink or panic'], weights: [10, -5, -30] },
+    { q: 'Does chlorinated pool air or sustained breath control trigger breathing difficulty (e.g. asthma symptoms)?', opts: ['No', 'Mild, occasional', 'Yes, significant'], weights: [0, -10, -30] },
+    { q: 'Do you have shoulder pain or a history of shoulder impingement?', opts: ['No', 'Mild, occasional', 'Yes, chronic'], weights: [0, -10, -25] }],
+
+    'Rowing': [
+    { q: 'Can you row continuously for at least 15 minutes?', opts: ['Yes', 'With short breaks', 'No'], weights: [10, -5, -30] },
+    { q: 'Do you experience lower back or shoulder pain while rowing?', opts: ['No', 'Occasionally', 'Yes, frequently'], weights: [0, -10, -30] },
+    { q: 'Can you maintain a steady rowing rhythm?', opts: ['Yes', 'Sometimes', 'No'], weights: [10, -5, -20] }],
+
+    'Kayaking': [
+    { q: 'Can you paddle a kayak for at least 20 minutes?', opts: ['Yes', 'With some difficulty', 'No'], weights: [10, -5, -30] },
+    { q: 'Do your shoulders or arms tire quickly while paddling?', opts: ['No', 'Sometimes', 'Yes, often'], weights: [10, -5, -25] },
+    { q: 'Are you comfortable balancing in a kayak on the water?', opts: ['Yes', 'Somewhat', 'No'], weights: [10, -5, -20] }],
+
+    'Canoeing': [
+    { q: 'Can you paddle a canoe for an extended period?', opts: ['Yes', 'With breaks', 'No'], weights: [10, -5, -30] },
+    { q: 'Do you have shoulder or wrist pain while paddling?', opts: ['No', 'Occasionally', 'Yes, frequently'], weights: [0, -10, -30] },
+    { q: 'Can you maintain balance while entering or exiting a canoe?', opts: ['Yes', 'Sometimes', 'No'], weights: [10, -5, -20] }],
+
+    'Paddle Boarding': [
+    { q: 'Can you stand on a paddle board without losing balance?', opts: ['Yes', 'Sometimes', 'No'], weights: [10, -5, -30] },
+    { q: 'Can you paddle while standing for at least 10 minutes?', opts: ['Yes', 'With difficulty', 'No'], weights: [10, -5, -25] },
+    { q: 'Do you experience balance problems or dizziness on the water?', opts: ['No', 'Occasionally', 'Yes, often'], weights: [0, -10, -30] }],
+
+    'Water Aerobics': [
+    { q: 'Can you comfortably perform exercises in chest-deep water?', opts: ['Yes', 'Somewhat', 'No'], weights: [10, -5, -30] },
+    { q: 'Do you have breathing difficulties while exercising in water?', opts: ['No', 'Occasionally', 'Yes, frequently'], weights: [0, -10, -30] },
+    { q: 'Can you complete a 30-minute water aerobics session?', opts: ['Yes', 'With short breaks', 'No'], weights: [10, -5, -20] }],
+
+  //Wellness
+    'Yoga': [
+    { q: 'Do you have a significant spine or back injury history?', opts: ['No', 'Minor / past issue', 'Yes, significant'], weights: [0, -10, -25] },
+    { q: 'Do you have wrist or shoulder issues that weight-bearing poses (e.g. plank, downward dog) could aggravate?', opts: ['No', 'Mild, occasional', 'Yes, chronic'], weights: [0, -10, -20] },
+    { q: 'Are you comfortable with slow, breath-focused, meditative practice?', opts: ['Yes', 'Somewhat', 'Not really'], weights: [5, 0, -5] }],
+
+    'Pilates': [
+    { q: 'Can you perform basic core exercises without discomfort?', opts: ['Yes', 'With some difficulty', 'No'], weights: [10, -5, -30] },
+    { q: 'Do you experience lower back pain during stretching or core exercises?', opts: ['No', 'Occasionally', 'Yes, frequently'], weights: [0, -10, -30] },
+    { q: 'Can you maintain proper posture throughout a Pilates session?', opts: ['Yes', 'Most of the time', 'No'], weights: [10, -5, -20] }],
+
+    'Tai Chi': [
+    { q: 'Can you perform slow, controlled movements while maintaining balance?', opts: ['Yes', 'Sometimes', 'No'], weights: [10, -5, -30] },
+    { q: 'Do you experience dizziness while standing for long periods?', opts: ['No', 'Occasionally', 'Yes, often'], weights: [0, -10, -30] },
+    { q: 'Can you shift your body weight smoothly from one leg to another?', opts: ['Yes', 'With some difficulty', 'No'], weights: [10, -5, -20] }],
+
+    'Meditation': [
+    { q: 'Can you remain seated comfortably for at least 15 minutes?', opts: ['Yes', 'With slight discomfort', 'No'], weights: [10, -5, -30] },
+    { q: 'Can you focus on your breathing without being easily distracted?', opts: ['Yes', 'Sometimes', 'Rarely'], weights: [10, -5, -20] },
+    { q: 'Do stress or anxiety often make it difficult for you to relax?', opts: ['No', 'Sometimes', 'Yes, frequently'], weights: [0, -10, -30] }],
+
+    'Stretching': [
+    { q: 'Can you comfortably reach toward your toes without pain?', opts: ['Yes', 'With slight discomfort', 'No'], weights: [10, -5, -30] },
+    { q: 'Do you experience muscle tightness during stretching?', opts: ['Rarely', 'Sometimes', 'Frequently'], weights: [10, -5, -20] },
+    { q: 'Do you have joint pain that limits your flexibility?', opts: ['No', 'Occasionally', 'Yes, often'], weights: [0, -10, -30] }],
+
+  //Sports
+    'Rock Climbing': [
+    { q: 'Do you have a fear of heights (acrophobia)?', opts: ['No fear', 'Mild discomfort', 'Yes, significant phobia'], weights: [0, -10, -35] },
+    { q: 'Do you have finger, hand, or shoulder joint issues?', opts: ['No', 'Mild, occasional', 'Yes, chronic'], weights: [0, -10, -25] },
+    { q: 'How would you rate your upper body and grip strength for sustained hangs?', opts: ['Strong', 'Average', 'Weak'], weights: [10, 0, -15] }],
+
+    'Basketball': [
+    { q: 'Can you dribble the ball while running without losing control?', opts: ['Yes', 'Sometimes', 'No'], weights: [10, -5, -30] },
+    { q: 'Do you experience knee or ankle pain while jumping?', opts: ['No', 'Occasionally', 'Yes, frequently'], weights: [0, -10, -30] },
+    { q: 'Can you play basketball continuously for at least 20 minutes?', opts: ['Yes', 'With short breaks', 'No'], weights: [10, -5, -20] }],
+
+    'Volleyball': [
+    { q: 'Can you jump repeatedly without discomfort?', opts: ['Yes', 'Sometimes', 'No'], weights: [10, -5, -30] },
+    { q: 'Do you experience shoulder pain when serving or spiking?', opts: ['No', 'Occasionally', 'Yes, frequently'], weights: [0, -10, -30] },
+    { q: 'Can you play a full volleyball match without excessive fatigue?', opts: ['Yes', 'With breaks', 'No'], weights: [10, -5, -20] }],
+
+    'Badminton': [
+    { q: 'Can you move quickly around the court without losing balance?', opts: ['Yes', 'Sometimes', 'No'], weights: [10, -5, -30] },
+    { q: 'Do you experience wrist or shoulder pain while playing?', opts: ['No', 'Occasionally', 'Yes, frequently'], weights: [0, -10, -30] },
+    { q: 'Can you play several games without becoming overly tired?', opts: ['Yes', 'With short rests', 'No'], weights: [10, -5, -20] }],
+
+    'Table Tennis': [
+    { q: 'Can you react quickly to a fast-moving ball?', opts: ['Yes', 'Sometimes', 'No'], weights: [10, -5, -30] },
+    { q: 'Do you have wrist or elbow discomfort while playing?', opts: ['No', 'Occasionally', 'Yes, frequently'], weights: [0, -10, -30] },
+    { q: 'Can you maintain focus during a full match?', opts: ['Yes', 'Most of the time', 'No'], weights: [10, -5, -20] }],
+
+    'Tennis': [
+    { q: 'Do you have elbow pain (e.g. tennis elbow) or a history of it?', opts: ['No', 'Mild, occasional', 'Yes, chronic'], weights: [0, -10, -25] },
+    { q: 'How would you rate your hand-eye coordination and reaction time?', opts: ['Very good', 'Average', 'Poor'], weights: [10, 0, -10] },
+    { q: 'Do you have knee or ankle issues affected by repeated lateral movement?', opts: ['No', 'Mild, occasional', 'Yes, chronic'], weights: [0, -10, -25] }],
+
+    'Taekwondo': [
+    { q: 'Can you perform kicking techniques with good balance?', opts: ['Yes', 'Sometimes', 'No'], weights: [10, -5, -30] },
+    { q: 'Do you experience knee or hip pain while kicking?', opts: ['No', 'Occasionally', 'Yes, frequently'], weights: [0, -10, -30] },
+    { q: 'Can you complete a full training session without excessive fatigue?', opts: ['Yes', 'With breaks', 'No'], weights: [10, -5, -20] }],
+
+    'Archery': [
+    { q: 'Can you hold a bow steadily while aiming?', opts: ['Yes', 'Sometimes', 'No'], weights: [10, -5, -30] },
+    { q: 'Do you experience shoulder or arm pain when drawing a bow?', opts: ['No', 'Occasionally', 'Yes, frequently'], weights: [0, -10, -30] },
+    { q: 'Can you maintain concentration during practice?', opts: ['Yes', 'Sometimes', 'No'], weights: [10, -5, -20] }],
+
+    'Golf': [
+    { q: 'Can you comfortably walk around a golf course?', opts: ['Yes', 'With short rests', 'No'], weights: [10, -5, -30] },
+    { q: 'Do you experience lower back pain while swinging a club?', opts: ['No', 'Occasionally', 'Yes, frequently'], weights: [0, -10, -30] },
+    { q: 'Can you perform repeated golf swings without discomfort?', opts: ['Yes', 'Sometimes', 'No'], weights: [10, -5, -20] }],
+
+    'Bowling': [
+    { q: 'Can you comfortably lift and throw a bowling ball?', opts: ['Yes', 'With some difficulty', 'No'], weights: [10, -5, -30] },
+    { q: 'Do you have wrist or shoulder pain while bowling?', opts: ['No', 'Occasionally', 'Yes, frequently'], weights: [0, -10, -30] },
+    { q: 'Can you play several frames without excessive fatigue?', opts: ['Yes', 'With short breaks', 'No'], weights: [10, -5, -20] }],
+
+    'Baseball': [
+    { q: 'Can you throw and catch a baseball comfortably?', opts: ['Yes', 'Sometimes', 'No'], weights: [10, -5, -30] },
+    { q: 'Do you experience shoulder or elbow pain while throwing?', opts: ['No', 'Occasionally', 'Yes, frequently'], weights: [0, -10, -30] },
+    { q: 'Can you run between bases without becoming overly tired?', opts: ['Yes', 'With short breaks', 'No'], weights: [10, -5, -20] }],
+
+    'Softball': [
+    { q: 'Can you throw and catch a softball accurately?', opts: ['Yes', 'Sometimes', 'No'], weights: [10, -5, -30] },
+    { q: 'Do you experience shoulder or elbow pain while throwing?', opts: ['No', 'Occasionally', 'Yes, frequently'], weights: [0, -10, -30] },
+    { q: 'Can you run the bases without excessive fatigue?', opts: ['Yes', 'With short breaks', 'No'], weights: [10, -5, -20] }],
+
+    'Handball': [
+    { q: 'Can you throw the ball with good control and power?', opts: ['Yes', 'Sometimes', 'No'], weights: [10, -5, -30] },
+    { q: 'Do you experience wrist or shoulder pain while throwing?', opts: ['No', 'Occasionally', 'Yes, frequently'], weights: [0, -10, -30] },
+    { q: 'Can you play continuously for at least 20 minutes?', opts: ['Yes', 'With short breaks', 'No'], weights: [10, -5, -20] }],
+
+    'Karate': [
+    { q: 'Can you perform basic punches and kicks with proper balance?', opts: ['Yes', 'Sometimes', 'No'], weights: [10, -5, -30] },
+    { q: 'Do you experience knee or hip pain while kicking?', opts: ['No', 'Occasionally', 'Yes, frequently'], weights: [0, -10, -30] },
+    { q: 'Can you complete a full karate training session?', opts: ['Yes', 'With short breaks', 'No'], weights: [10, -5, -20] }],
+
+    'Judo': [
+    { q: 'Can you perform basic throws with proper body control?', opts: ['Yes', 'Sometimes', 'No'], weights: [10, -5, -30] },
+    { q: 'Do you experience back or shoulder pain during throws?', opts: ['No', 'Occasionally', 'Yes, frequently'], weights: [0, -10, -30] },
+    { q: 'Can you safely perform falling techniques (breakfalls)?', opts: ['Yes', 'With guidance', 'No'], weights: [10, -5, -20] }],
+
+    'Wrestling': [
+    { q: 'Can you maintain balance while grappling with an opponent?', opts: ['Yes', 'Sometimes', 'No'], weights: [10, -5, -30] },
+    { q: 'Do you experience neck, shoulder, or back pain while wrestling?', opts: ['No', 'Occasionally', 'Yes, frequently'], weights: [0, -10, -30] },
+    { q: 'Can you complete multiple rounds without excessive fatigue?', opts: ['Yes', 'With short breaks', 'No'], weights: [10, -5, -20] }],
+
+    'Muay Thai': [
+    { q: 'Can you perform punches, kicks, knees, and elbows with control?', opts: ['Yes', 'Sometimes', 'No'], weights: [10, -5, -30] },
+    { q: 'Do you experience pain in your knees, ankles, or wrists during training?', opts: ['No', 'Occasionally', 'Yes, frequently'], weights: [0, -10, -30] },
+    { q: 'Can you complete a full Muay Thai workout without excessive fatigue?', opts: ['Yes', 'With short breaks', 'No'], weights: [10, -5, -20] }],
+
+    'Hiking': [
+    { q: 'Can you walk on uneven trails for at least one hour?', opts: ['Yes', 'With short rests', 'No'], weights: [10, -5, -30] },
+    { q: 'Do you experience knee or ankle pain while walking uphill?', opts: ['No', 'Occasionally', 'Yes, frequently'], weights: [0, -10, -30] },
+    { q: 'Can you carry a light backpack comfortably while hiking?', opts: ['Yes', 'Sometimes', 'No'], weights: [10, -5, -20] }],
+
+    'Skateboarding': [
+    { q: 'Can you maintain balance while riding a skateboard?', opts: ['Yes', 'Sometimes', 'No'], weights: [10, -5, -30] },
+    { q: 'Do you experience ankle or wrist pain while skateboarding?', opts: ['No', 'Occasionally', 'Yes, frequently'], weights: [0, -10, -30] },
+    { q: 'Can you ride continuously without losing balance?', opts: ['Yes', 'Sometimes', 'No'], weights: [10, -5, -20] }],
+
+    'Surfing': [
+    { q: 'Can you swim confidently in open water?', opts: ['Yes', 'Only in calm water', 'No'], weights: [10, -5, -30] },
+    { q: 'Can you balance on a surfboard while paddling or standing?', opts: ['Yes', 'Sometimes', 'No'], weights: [10, -5, -25] },
+    { q: 'Do you experience shoulder pain while paddling?', opts: ['No', 'Occasionally', 'Yes, frequently'], weights: [0, -10, -30] }],
+
+    'Football': [
+    { q: 'Do you have a history of ACL, knee, or ankle injuries?', opts: ['No', 'Past injury, healed', 'Yes, active issue'], weights: [0, -10, -30] },
+    { q: 'Can you sustain repeated sprints across a 60–90 minute match?', opts: ['Yes, comfortably', 'With effort', 'No, not yet'], weights: [10, 0, -15] },
+    { q: 'Do you have any heart or cardiovascular conditions?', opts: ['No', 'Minor, managed', 'Yes, significant'], weights: [0, -10, -35] }],
+
+    'Boxing': [
+    { q: 'Do you have any wrist, hand, or forearm pain history?', opts: ['No', 'Mild, occasional', 'Yes, chronic'], weights: [0, -10, -25] },
+    { q: 'Have you ever had a concussion or head injury?', opts: ['No', 'Once, fully recovered', 'Yes, multiple / ongoing concern'], weights: [0, -15, -35] },
+    { q: 'Are you comfortable with close physical contact and partner/sparring drills?', opts: ['Yes, comfortable', 'Willing to try', 'Not comfortable'], weights: [10, 0, -20] }
+  ],
+
+};
+
+// Combines the general question bank with the activity-specific bank for the
+// chosen activity. Fitness Level is intentionally NOT used here anymore —
+// it stays on userProfile.fitnessLevel as a stored factor for later scoring.
+function getQuestionsForActivity(activityName) {
+  const activityPart = activityQuestions[activityName] || activityQuestions['Swimming'];
+  return [...generalQuestions, ...activityPart];
+}
+
+// ─────────────────────────────────────────
+// NAVIGATION
+// ─────────────────────────────────────────
+const SCREENS_WITH_BACK = ['s-home','s-profile-page'];
+
+function updateBottomNav(id) {
+  const nav = document.getElementById('bottom-nav');
+  if (!nav) return;
+  const showOn = ['s-home', 's-profile-page'];
+  nav.classList.toggle('hidden', !showOn.includes(id));
+  if (showOn.includes(id)) {
+    document.querySelectorAll('.nav-item').forEach(n => {
+      const onclick = n.getAttribute('onclick') || '';
+      n.classList.toggle('active', onclick.includes(`'${id}'`));
+    });
+  }
+}
+
+window.go = function(id) {
+  console.log("Going to:", id);
+
+  document.querySelectorAll('.screen').forEach(s => {
+    s.classList.remove('active');
+
+    // Clear any inline styles left by animations
+    s.style.display = '';
+    s.style.opacity = '';
+    s.style.visibility = '';
+    s.style.pointerEvents = '';
+    s.style.transform = '';
+    s.style.transition = '';
+    s.style.zIndex = '';
+  });
+
+const target = document.getElementById(id);
+if (!target) return;
+
+target.classList.add('active');
+const nav = document.getElementById("bottom-nav");
+
+if (id === "s-history") {
+    nav.classList.add("hidden");
+} else if (id === "s-home" || id === "s-profile-page") {
+    nav.classList.remove("hidden");
+}
+target.scrollTop = 0;
+
+// ===== IDAGDAG ITO =====
+if (id === "s-history") {
+    const full = document.getElementById("full-history-list");
+    if (full) {
+        full.innerHTML = renderRecent(false);
+    }
+}
+// ========================
+
+updateBottomNav(id);
+};
+
+// ─────────────────────────────────────────
+// SLIDE TRANSITION ENGINE (left/right/up/down)
+// ─────────────────────────────────────────
+function transitionScreens(fromId, toId, type, onComplete) {
+  const fromEl = document.getElementById(fromId);
+  const toEl = document.getElementById(toId);
+  if (!fromEl || !toEl || fromId === toId) { go(toId); if (onComplete) onComplete(); return; }
+
+  const offsets = {
+    left:  { exit: 'translateX(-100%)', enter: 'translateX(100%)' },
+    right: { exit: 'translateX(100%)',  enter: 'translateX(-100%)' },
+    up:    { exit: 'translateY(-100%)', enter: 'translateY(100%)' },
+    down:  { exit: 'translateY(100%)',  enter: 'translateY(-100%)' },
+  };
+  const cfg = offsets[type] || offsets.left;
+
+  // Prep incoming screen off-screen, but visible/active so it can animate in
+  toEl.style.transition = 'none';
+  toEl.style.transform = cfg.enter;
+  toEl.classList.add('active');
+  toEl.style.opacity = '1';
+  toEl.style.visibility = 'visible';
+  toEl.style.pointerEvents = 'auto';
+  toEl.style.zIndex = '20';
+  fromEl.style.zIndex = '10';
+
+  // force reflow so the "none" transition + start position registers
+  void toEl.offsetWidth;
+
+  const easing = 'transform .38s cubic-bezier(.22,1,.36,1)';
+  toEl.style.transition = easing;
+  fromEl.style.transition = easing;
+  toEl.style.transform = 'translate(0,0)';
+  fromEl.style.transform = cfg.exit;
+
+  setTimeout(() => {
+    // Patayin muna ang transition bago mag-reset, para hindi biglang
+    // mag-"snap back" ang screen gamit ang default .screen CSS transition
+    // (0.28s) sa sandaling maalis ang inline overrides.
+    fromEl.style.transition = 'none';
+    toEl.style.transition = 'none';
+
+    fromEl.classList.remove('active');
+    fromEl.style.opacity = '';
+    fromEl.style.visibility = '';
+    fromEl.style.pointerEvents = '';
+    fromEl.style.transform = '';
+    fromEl.style.zIndex = '';
+    toEl.style.transform = '';
+    toEl.style.zIndex = '';
+    toEl.scrollTop = 0;
+
+    // I-force ang reflow habang naka-'none' pa ang transition, para talagang
+    // mai-apply ang reset bago tayo bumalik sa normal na CSS transition.
+    void fromEl.offsetWidth;
+    void toEl.offsetWidth;
+
+    fromEl.style.transition = '';
+    toEl.style.transition = '';
+
+    if (onComplete) onComplete();
+  }, 400);
+}
+
+window.navTo = function(id, btn) {
+  // Single nav bar now, so just update its active state directly
+  updateBottomNav(id);
+
+  const mains = ['s-home', 's-profile-page'];
+  const currentActiveEl = document.querySelector('.screen.active');
+  const fromId = currentActiveEl ? currentActiveEl.id : null;
+
+  if (fromId && mains.includes(fromId) && mains.includes(id) && fromId !== id) {
+    const direction = (fromId === 's-home' && id === 's-profile-page') ? 'left' : 'right';
+    transitionScreens(fromId, id, direction);
+  } else {
+    go(id);
+  }
+};
+
+// ─────────────────────────────────────────
+// "+" NEW ASSESSMENT — slide UP from Home/Profile to Activity
+// ─────────────────────────────────────────
+let mainScreenBeforeActivity = 's-home';
+
+window.goActivityUp = function() {
+  const currentActiveEl = document.querySelector('.screen.active');
+
+  mainScreenBeforeActivity =
+    (currentActiveEl && currentActiveEl.id === 's-profile-page')
+      ? 's-profile-page'
+      : 's-home';
+
+  requireDisclaimerThen(() => {
+    updateBottomNav('s-activity');
+    transitionScreens(mainScreenBeforeActivity, 's-activity', 'up');
+  });
+};
+
+window.backFromActivity = function() {
+  // Keep the nav hidden while s-activity is still sliding away — its z-index (100)
+  // sits above the animating screens, so revealing it too early made it flash on
+  // top of the exiting screen. Only bring it back once the transition has settled.
+  transitionScreens('s-activity', mainScreenBeforeActivity, 'down', () => {
+    updateBottomNav(mainScreenBeforeActivity);
+  });
+};
+
+// ─────────────────────────────────────────
+// SLIDER
+// ─────────────────────────────────────────
+window.goSlide = function(i) {
+  sliderIdx = i;
+  const track = document.getElementById('sliderTrack');
+  if (track) track.style.transform = `translateX(-${i * 100}%)`;
+  document.querySelectorAll('.s-dot').forEach((d,j) => d.classList.toggle('active', j === i));
+};
+
+function startSlider() {
+  clearInterval(sliderTimer);
+  sliderTimer = setInterval(() => goSlide((sliderIdx + 1) % 3), 4000);
+}
+
+// ─────────────────────────────────────────
+// PASSWORD VISIBILITY TOGGLE
+// ─────────────────────────────────────────
+window.togglePassword = function(id, btn) {
+  const input = document.getElementById(id);
+  if (!input) return;
+  if (input.type === 'password') {
+    input.type = 'text';
+    btn.textContent = '🙈';
+  } else {
+    input.type = 'password';
+    btn.textContent = '👁️';
+  }
+};
+
+// ─────────────────────────────────────────
+// BMI TOOLTIP
+// ─────────────────────────────────────────
+window.toggleBmiTip = function(e) {
+  if (e) e.stopPropagation();
+  const tip = document.getElementById('bmi-tip');
+  if (!tip) return;
+  tip.classList.toggle('open');
+};
+document.addEventListener('click', () => {
+  const tip = document.getElementById('bmi-tip');
+  if (tip) tip.classList.remove('open');
+});
+
+// ─────────────────────────────────────────
+// TERMS & PRIVACY MODALS (gate the Create Account button)
+// ─────────────────────────────────────────
+window.openLegalModal = function(which) {
+  const id = which === 'privacy' ? 'modal-privacy' : 'modal-terms';
+  const m = document.getElementById(id);
+  if (m) m.classList.add('open');
+};
+window.closeLegalModal = function(which) {
+  const id = which === 'privacy' ? 'modal-privacy' : 'modal-terms';
+  const m = document.getElementById(id);
+  if (m) m.classList.remove('open');
+};
+window.toggleTermsCheck = function(e) {
+  // Clicking anywhere on the row (except the links, which stop propagation)
+  // toggles the checkbox, matching the tap target size expected on mobile.
+  const cb = document.getElementById('terms-check');
+  if (!cb) return;
+  cb.checked = !cb.checked;
+  syncTermsCheckbox();
+};
+window.syncTermsCheckbox = function() {
+  const cb = document.getElementById('terms-check');
+  const btn = document.getElementById('signup-btn');
+  if (cb && btn) btn.disabled = !cb.checked;
+};
+
+// ─────────────────────────────────────────
+// MEDICAL DISCLAIMER (gate the first assessment of a session)
+// ─────────────────────────────────────────
+let disclaimerAcknowledgedThisSession = false;
+let pendingAssessmentStart = null; // function to call once disclaimer is accepted
+
+window.toggleDisclaimerCheck = function(e) {
+  const cb = document.getElementById('disclaimer-check');
+  if (!cb) return;
+  cb.checked = !cb.checked;
+  syncDisclaimerCheckbox();
+};
+window.syncDisclaimerCheckbox = function() {
+  const cb = document.getElementById('disclaimer-check');
+  const btn = document.getElementById('disclaimer-continue-btn');
+  if (cb && btn) btn.disabled = !cb.checked;
+};
+window.confirmDisclaimer = function() {
+  disclaimerAcknowledgedThisSession = true;
+  const m = document.getElementById('modal-disclaimer');
+  if (m) m.classList.remove('open');
+  const proceed = pendingAssessmentStart;
+  pendingAssessmentStart = null;
+  if (typeof proceed === 'function') proceed();
+};
+function requireDisclaimerThen(proceedFn) {
+  if (disclaimerAcknowledgedThisSession) { proceedFn(); return; }
+  pendingAssessmentStart = proceedFn;
+  const cb = document.getElementById('disclaimer-check');
+  if (cb) cb.checked = false;
+  syncDisclaimerCheckbox();
+  const m = document.getElementById('modal-disclaimer');
+  if (m) m.classList.add('open');
+}
+
+// ─────────────────────────────────────────
+// FEEDBACK PAGE
+// ─────────────────────────────────────────
+let feedbackRating = 0;
+let feedbackType = 'Comment';
+
+window.setFeedbackRating = function(n) {
+  feedbackRating = n;
+  document.querySelectorAll('#feedback-stars .star-btn').forEach(btn => {
+    btn.classList.toggle('filled', parseInt(btn.dataset.star, 10) <= n);
+  });
+  const labels = ['Tap a star to rate','Poor','Fair','Good','Very Good','Excellent'];
+  const lbl = document.getElementById('feedback-rating-label');
+  if (lbl) lbl.textContent = labels[n] || 'Tap a star to rate';
+};
+window.selectFeedbackType = function(el, type) {
+  document.querySelectorAll('#feedback-type-row .chip').forEach(c => c.classList.remove('selected'));
+  el.classList.add('selected');
+  feedbackType = type;
+};
+window.submitFeedback = function() {
+  const msg = document.getElementById('feedback-message').value.trim();
+  if (feedbackRating === 0) { showAppAlert('Please select a star rating first!', {title:'Rating Needed', icon:'⭐'}); return; }
+  if (!msg) { showAppAlert('Please write a short message before submitting.', {title:'Message Needed', icon:'💬'}); return; }
+  // Session-only record — no backend endpoint specified for feedback yet.
+  const thanks = document.getElementById('feedback-thanks');
+  if (thanks) thanks.style.display = 'block';
+  document.getElementById('feedback-message').value = '';
+  setFeedbackRating(0);
+  document.querySelectorAll('#feedback-type-row .chip').forEach(c => c.classList.remove('selected'));
+  const firstChip = document.querySelector('#feedback-type-row .chip');
+  if (firstChip) firstChip.classList.add('selected');
+  feedbackType = 'Comment';
+};
+
+// ─────────────────────────────────────────
+// PROFILE FORM
+// ─────────────────────────────────────────
+window.toggleChip = function(el, group) {
+  document.querySelectorAll('.chip').forEach(c => {
+    if (c.getAttribute('onclick') && c.getAttribute('onclick').includes(`'${group}'`))
+      c.classList.remove('selected');
+  });
+  el.classList.add('selected');
+};
+
+window.toggleHealthCard = function(el) {
+  const label = el.querySelector('.label').innerText;
+  const allCards = document.querySelectorAll('.health-card');
+  if (label === 'None of the above') {
+    allCards.forEach(c => c.classList.remove('selected'));
+    el.classList.add('selected');
+    myHealthProfile = [];
+  } else {
+    el.classList.toggle('selected');
+    allCards.forEach(c => {
+      if (c.querySelector('.label').innerText === 'None of the above')
+        c.classList.remove('selected');
+    });
+    myHealthProfile = [...document.querySelectorAll('.health-card.selected')]
+      .map(c => c.querySelector('.label').innerText)
+      .filter(l => l !== 'None of the above');
+  }
+};
+
+window.validateProfileInputs = function() {
+  const name   = document.getElementById('p-name').value.trim();
+  const age    = document.getElementById('p-age').value;
+  const height = document.getElementById('p-height').value;
+  const weight = document.getElementById('p-weight').value;
+  const locked = document.getElementById('locked-sections');
+  const allFilled = name && age && height && weight;
+  locked.classList.toggle('unlocked', !!allFilled);
+};
+
+// ─────────────────────────────────────────
+// ACTIVITY GRID
+// ─────────────────────────────────────────
+let currentCat = 'All';
+
+function scoreMatch(activity, query) {
+  const q = query.toLowerCase().trim();
+  if (!q) return 0;
+  const name = activity.name.toLowerCase();
+  if (name === q) return 100;
+  if (name.startsWith(q)) return 90;
+  if (name.includes(q)) return 75;
+  const kwMatch = activity.keywords.find(k => k.startsWith(q));
+  if (kwMatch) return 65;
+  const kwPartial = activity.keywords.find(k => k.includes(q));
+  if (kwPartial) return 50;
+  if (activity.tag.toLowerCase().includes(q) || activity.cat.toLowerCase().includes(q)) return 40;
+  let fuzzyScore = 0, qi = 0;
+  for (let i = 0; i < name.length && qi < q.length; i++) {
+    if (name[i] === q[qi]) { fuzzyScore += 5; qi++; }
+  }
+  return (qi === q.length && fuzzyScore > 10) ? fuzzyScore : 0;
+}
+
+function highlightMatch(text, query) {
+  const idx = text.toLowerCase().indexOf(query.toLowerCase());
+  if (idx === -1) return text;
+  return text.slice(0,idx) +
+    `<span style="color:var(--accent);font-weight:800;">${text.slice(idx, idx+query.length)}</span>` +
+    text.slice(idx+query.length);
+}
+
+function buildActivityGrid(filter = '') {
+  const grid = document.getElementById('activity-grid');
+  if (!grid) return;
+  const q = filter.toLowerCase().trim();
+
+  let filtered;
+  if (q) {
+    filtered = ACTIVITIES
+      .map(a => ({ ...a, score: scoreMatch(a, q) }))
+      .filter(a => (currentCat === 'All' || a.cat === currentCat) && a.score > 0)
+      .sort((a, b) => b.score - a.score);
+  } else {
+    filtered = ACTIVITIES.filter(a => currentCat === 'All' || a.cat === currentCat);
+  }
+
+  if (!filtered.length) {
+    grid.innerHTML = `<div style="grid-column:1/-1;text-align:center;color:var(--muted);font-size:13px;padding:20px;">No activities found for "<strong style="color:var(--text);">${filter}</strong>"</div>`;
+    return;
+  }
+
+  grid.innerHTML = filtered.map(a =>
+    `<div class="activity-card ${a.name === selectedActivityName ? 'selected' : ''}" onclick="selectActivity(this)">
+      <div class="a-icon">${a.icon}</div>
+      <div class="a-name">${q ? highlightMatch(a.name, q) : a.name}</div>
+      <div class="a-tag">${a.tag}</div>
+    </div>`
+  ).join('');
+}
+
+window.filterActivities = function(val) { buildActivityGrid(val); };
+
+window.filterCat = function(el, cat) {
+  document.querySelectorAll('#cat-chips .chip').forEach(c => c.classList.remove('selected'));
+  el.classList.add('selected');
+  currentCat = cat;
+  buildActivityGrid(document.getElementById('activity-search').value);
+};
+
+window.selectActivity = function(el) {
+  document.querySelectorAll('.activity-card').forEach(c => c.classList.remove('selected'));
+  el.classList.add('selected');
+  selectedActivityName = el.querySelector('.a-name').innerText.trim();
+  selectedActivityIcon  = el.querySelector('.a-icon').innerText.trim();
+  const btn = document.getElementById('assess-btn');
+  if (btn) btn.textContent = `Assess ${selectedActivityName} →`;
+};
+
+// ─────────────────────────────────────────
+// ASSESSMENT
+// ─────────────────────────────────────────
+window.startAssessment = function() {
+  const selEl = document.querySelector('.activity-card.selected');
+
+  if (!selEl) {
+    showAppAlert('Please select an activity first!', {
+      title: 'Pick an Activity',
+      icon: '🎯'
+    });
+    return;
+  }
+
+  selectedActivityName = selEl.querySelector('.a-name').innerText.trim();
+  selectedActivityIcon = selEl.querySelector('.a-icon').innerText.trim();
+
+  currentQuestions = getQuestionsForActivity(selectedActivityName);
+  userAnswers = new Array(currentQuestions.length).fill(0);
+  qIndex = 0;
+
+  const tag = document.getElementById('q-activity-tag');
+  if (tag) tag.textContent = `${selectedActivityIcon} ${selectedActivityName}`;
+
+  updateQuiz();
+  go('s-quiz');
+};
+
+window.selectOpt = function(el) {
+  document.querySelectorAll('.quiz-option').forEach(o => o.classList.remove('selected'));
+  el.classList.add('selected');
+  document.querySelectorAll('.quiz-option').forEach((o, i) => {
+    if (o === el) userAnswers[qIndex] = i;
+  });
+};
+
+window.updateQuiz = function() {
+  if (!currentQuestions.length) return;
+  const q = currentQuestions[qIndex];
+  document.getElementById('q-text').textContent = q.q;
+  document.getElementById('q-counter').textContent = `Q ${qIndex + 1} of ${currentQuestions.length}`;
+  document.getElementById('q-progress').style.width = `${((qIndex + 1) / currentQuestions.length) * 100}%`;
+  const saved = userAnswers[qIndex] ?? 0;
+  document.getElementById('q-opts').innerHTML = q.opts.map((o, i) =>
+    `<div class="quiz-option ${i === saved ? 'selected' : ''}" onclick="selectOpt(this)">
+      <div class="opt-radio"></div>${o}
+    </div>`
+  ).join('');
+  document.getElementById('q-list').innerHTML = currentQuestions.map((item, i) => {
+    const done = i < qIndex, active = i === qIndex;
+    return `<div class="q-list-item" style="background:${active?'rgba(79,200,160,.1)':'var(--card)'};color:${active||done?'var(--accent)':'var(--muted)'};">
+      <span style="width:16px;text-align:center;">${done?'✓':i+1}</span>${item.q}
+    </div>`;
+  }).join('');
+};
+
+window.nextQ = function() {
+  const sel = document.querySelector('.quiz-option.selected');
+  if (sel) document.querySelectorAll('.quiz-option').forEach((o,i)=>{if(o===sel)userAnswers[qIndex]=i;});
+  if (qIndex < currentQuestions.length - 1) { qIndex++; updateQuiz(); }
+  else { computeAndShowResults(); }
+};
+
+window.prevQ = function() {
+  if (qIndex > 0) { qIndex--; updateQuiz(); }
+  else { go('s-activity'); }
+};
+
+// ─────────────────────────────────────────
+// RESULTS
+// ─────────────────────────────────────────
+function computeAndShowResults() {
+  const age = parseInt(document.getElementById('p-age').value) || 0;
+  const heightCm = parseFloat(document.getElementById('p-height').value) || 0;
+  const weightKg = parseFloat(document.getElementById('p-weight').value) || 0;
+  const heightM = heightCm / 100;
+  const bmi = heightM > 0 ? (weightKg / (heightM * heightM)).toFixed(1) : 0;
+
+  let quizScore = 80;
+  currentQuestions.forEach((q, i) => { quizScore += (q.weights[userAnswers[i] ?? 0] ?? 0); });
+
+  let finalScore = quizScore;
+  let autoFlags = [];
+
+  if (myHealthProfile.includes('Asthma / Breathing') && ['Boxing','Football'].includes(selectedActivityName)) {
+    finalScore -= 20;
+    autoFlags.push({icon:'🫁', text:'High cardio risk due to Asthma.', color:'var(--accent3)'});
+  }
+  if (bmi > 25 && ['Football','Rock Climbing'].includes(selectedActivityName)) {
+    finalScore -= 15;
+    autoFlags.push({icon:'⚖️', text:`Joint stress risk (BMI: ${bmi}).`, color:'var(--accent2)'});
+  }
+  if (age > 40 && ['Boxing','Football'].includes(selectedActivityName)) {
+    finalScore -= 10;
+    autoFlags.push({icon:'🔞', text:'Higher injury risk for high-impact sports at this age.', color:'var(--accent2)'});
+  }
+
+  finalScore = Math.max(10, Math.min(100, Math.round(finalScore)));
+
+  // Ring
+  const ring = document.getElementById('result-ring');
+  const verdictEl = document.getElementById('result-verdict');
+  const summaryEl = document.getElementById('result-summary');
+  let ringColor = 'var(--accent)';
+  document.getElementById('result-pct').textContent = finalScore + '%';
+
+  if (finalScore >= 75) {
+    verdictEl.textContent = 'Great Fit 🎯'; verdictEl.className = 'result-verdict good';
+  } else if (finalScore >= 50) {
+    verdictEl.textContent = 'Possible Fit ⚠️'; verdictEl.className = 'result-verdict warn'; ringColor = 'var(--accent2)';
+  } else {
+    verdictEl.textContent = 'Risky Match ❌'; verdictEl.className = 'result-verdict bad'; ringColor = 'var(--accent3)';
+  }
+  ring.style.background = `conic-gradient(${ringColor} 0% ${finalScore}%, var(--border) ${finalScore}% 100%)`;
+  summaryEl.textContent = `Your ${selectedActivityName} compatibility score is based on your physical profile and quiz answers.`;
+
+  // Stats breakdown
+  const physW = [0,1]; const expW = [1,2]; const healthW = [2,3]; const enjoyW = [4,5];
+  const sub = (idxs) => {
+    let s = 80; idxs.forEach(i => { if (currentQuestions[i]) s += (currentQuestions[i].weights[userAnswers[i]??0]??0)*2; });
+    return Math.max(0, Math.min(100, Math.round(s)));
+  };
+  const physS = sub(physW), expS = sub(expW), healthS = sub(healthW), enjoyS = sub(enjoyW);
+  const sc = (v) => v>=70?'green':v>=50?'orange':'red';
+  document.getElementById('stats-grid').innerHTML = `
+    <div class="stat-card"><div class="stat-val ${sc(physS)}">${physS}%</div><div class="stat-name">Physical Fit</div></div>
+    <div class="stat-card"><div class="stat-val ${sc(expS)}">${expS}%</div><div class="stat-name">Experience</div></div>
+    <div class="stat-card"><div class="stat-val ${sc(healthS)}">${healthS}%</div><div class="stat-name">Health Safety</div></div>
+    <div class="stat-card"><div class="stat-val ${sc(enjoyS)}">${enjoyS}%</div><div class="stat-name">Enjoyment Fit</div></div>
+  `;
+
+  // Flags
+  const flagsEl = document.getElementById('result-flags');
+  let flagsHTML = autoFlags.map(f =>
+    `<div class="flag-item" style="border-left:3px solid ${f.color};">
+      <span class="flag-icon">${f.icon}</span>
+      <div><strong>System Note:</strong><br>${f.text}</div>
+    </div>`
+  ).join('');
+  currentQuestions.forEach((q, i) => {
+    const ai = userAnswers[i] ?? 0, w = q.weights[ai] ?? 0;
+    if (w < 0) {
+      const color = w > -15 ? 'var(--accent2)' : 'var(--accent3)';
+      flagsHTML += `<div class="flag-item" style="border-left:3px solid ${color};">
+        <span class="flag-icon">${w > -15 ? '⚠️' : '❌'}</span>
+        <div><strong>${q.q}</strong><br>${q.opts[ai]}</div>
+      </div>`;
+    }
+  });
+  flagsEl.innerHTML = flagsHTML ||
+    `<div class="flag-item" style="border-left:3px solid var(--accent);">
+      <span class="flag-icon">✅</span><div>No major concerns found. You're a strong candidate!</div>
+    </div>`;
+
+  // Alternatives
+  const alts = ALT_DATA[selectedActivityName] || ALT_DATA['Swimming'];
+  document.getElementById('alts-list').innerHTML = alts.map(a =>
+    `<div class="alt-card">
+      <div class="alt-icon-wrap" style="background:rgba(79,200,160,.12);">${a.icon}</div>
+      <div class="alt-info">
+        <div class="alt-name">${a.n}</div>
+        <div class="alt-reason">${a.r}</div>
+        <div class="match-bar"><div class="match-fill" style="width:${a.score}%;background:${a.col};"></div></div>
+      </div>
+      <div class="alt-score" style="color:${a.col};">${a.score}%</div>
+    </div>`
+  ).join('');
+
+  // Save to history & update dashboard
+  const rec = { activity:selectedActivityName, icon:selectedActivityIcon, score:finalScore, date: new Date().toLocaleDateString('en-PH',{month:'short',day:'numeric',year:'numeric'}) };
+  assessmentHistory.unshift(rec);
+  saveAssessmentToFirestore(rec).catch(()=>{});
+  updateDashboard();
+
+  go('s-results');
+}
+
+// ─────────────────────────────────────────
+// DASHBOARD
+// ─────────────────────────────────────────
+function updateDashboard() {
+  // 1. RECENT LIST LOGIC (Limitado sa 2 items para sa Home)
+  const renderRecent = (isLimited = true) => {
+    if (!assessmentHistory.length) {
+      return `<div class="empty-state">No assessments yet.<br>Tap <strong>+</strong> to start your first one! 🎯</div>`;
+    }
+    
+    // 2 items lang kung sa Home, lahat kung sa History screen
+    const displayList = isLimited ? assessmentHistory.slice(0, 3) : assessmentHistory;
+    
+    return displayList.map(r => {
+      const col = r.score >= 75 ? 'var(--accent)' : r.score >= 50 ? 'var(--accent2)' : 'var(--accent3)';
+      return `<div class="recent-card">
+        <div class="recent-icon">${r.icon}</div>
+        <div class="recent-info">
+          <div class="recent-name">${r.activity}</div>
+          <div class="recent-date">${r.date}</div>
+        </div>
+        <div class="recent-score" style="color:${col};">${r.score}%</div>
+      </div>`;
+    }).join('');
+  };
+
+  // I-render sa Home at Profile
+  const rl = document.getElementById('recent-list');
+  if (rl) rl.innerHTML = renderRecent(true);
+  
+  const prl = document.getElementById('profile-recent-list');
+  if (prl) prl.innerHTML = renderRecent(true);
+
+  // I-render sa Full History screen
+  const fullList = document.getElementById('full-history-list');
+  if (fullList) fullList.innerHTML = renderRecent(false);
+
+  // 2. COMPACT COMPATIBILITY ANALYSIS CARD
+  const analysisCard = document.getElementById('analysis-card'); // Siguraduhing may ID na ganito ang card mo
+  if (assessmentHistory.length > 0) {
+    if (analysisCard) analysisCard.style.display = 'block';
+    const latest = assessmentHistory[0];
+    
+    // Update Elements
+    document.getElementById('ana-activity').textContent = latest.activity;
+    document.getElementById('ana-icon').textContent = latest.icon;
+    document.getElementById('ana-score').textContent = latest.score + '%';
+    document.getElementById('ana-bar').style.width = latest.score + '%';
+
+    const anaScoreEl = document.getElementById('ana-score');
+    const anaBarEl = document.getElementById('ana-bar');
+    const anaBadgeEl = document.getElementById('ana-badge');
+    const anaMainFeed = document.getElementById('ana-feedback-main');
+
+    // Dynamic Colors & Badges
+    if (latest.score >= 75) {
+      const col = 'var(--accent)';
+      anaScoreEl.style.color = col; anaBarEl.style.background = col;
+      anaBadgeEl.textContent = '★ Excellent Match';
+      anaBadgeEl.style.color = col; anaBadgeEl.style.background = 'rgba(79,200,160,0.1)';
+      anaMainFeed.textContent = 'You are highly suited for this sport!';
+      anaMainFeed.style.color = col;
+    } else if (latest.score >= 50) {
+      const col = 'var(--accent2)';
+      anaScoreEl.style.color = col; anaBarEl.style.background = col;
+      anaBadgeEl.textContent = '⚠ Possible Fit';
+      anaBadgeEl.style.color = col; anaBadgeEl.style.background = 'rgba(245,166,35,0.1)';
+      anaMainFeed.textContent = 'You have good potential here!';
+      anaMainFeed.style.color = col;
+    } else {
+      const col = 'var(--accent3)';
+      anaScoreEl.style.color = col; anaBarEl.style.background = col;
+      anaBadgeEl.textContent = '✖ Risky Match';
+      anaBadgeEl.style.color = col; anaBadgeEl.style.background = 'rgba(232,93,117,0.1)';
+      anaMainFeed.textContent = 'This might be a challenging activity.';
+      anaMainFeed.style.color = col;
+    }
+  } else {
+    if (analysisCard) analysisCard.style.display = 'none';
+  }
+
+  // 3. SLIDER PROGRESS
+  const total = assessmentHistory.length;
+  const spt = document.getElementById('slide-progress-title');
+  const spd = document.getElementById('slide-progress-desc');
+  if (spt) spt.textContent = total === 0 ? 'No Assessments Yet' : total <= 2 ? 'Getting Started!' : 'Moderate Athlete';
+  if (spd) spd.textContent = total === 0 ? 'Start your first assessment now!' : `${total} assessment${total > 1 ? 's' : ''} completed. Keep going!`;
+}
+
+function updateHomeGreeting() {
+  const fullName = (userProfile.name || 'User').trim();
+  const firstName = fullName.split(/\s+/)[0] || 'User';
+  const cleanFirst = firstName.charAt(0).toUpperCase() + firstName.slice(1).toLowerCase();
+  const greetEl = document.getElementById('home-greeting');
+  const nameEl = document.getElementById('home-username');
+  if (greetEl) greetEl.textContent = isNewUserSession ? 'Welcome,' : 'Welcome back,';
+  if (nameEl) nameEl.textContent = `${cleanFirst} 👋`;
+}
+
+function syncSetupForm() {
+  // Text/number/select fields — always overwrite so stale data never lingers
+  const pn2 = document.getElementById('p-name'); if (pn2) pn2.value = userProfile.name || '';
+  const pa  = document.getElementById('p-age');    if (pa)  pa.value  = userProfile.age || '';
+  const ph  = document.getElementById('p-height'); if (ph)  ph.value  = userProfile.height || '';
+  const pw  = document.getElementById('p-weight'); if (pw)  pw.value  = userProfile.weight || '';
+  const ps  = document.getElementById('p-sex');    if (ps)  ps.value  = userProfile.sex || 'Select gender';
+
+  // Fitness chips — clear first, only highlight if profile has a saved value
+  document.querySelectorAll('.chip').forEach(c => {
+    const oc = c.getAttribute('onclick') || '';
+    if (oc.includes("'fitness'") || oc.includes("'env'")) c.classList.remove('selected');
+  });
+  if (userProfile.fitnessLevel) {
+    document.querySelectorAll('.chip').forEach(c => {
+      const oc = c.getAttribute('onclick') || '';
+      if (oc.includes("'fitness'") && c.textContent.trim() === userProfile.fitnessLevel) c.classList.add('selected');
+    });
+  }
+  if (userProfile.environmentPref) {
+    document.querySelectorAll('.chip').forEach(c => {
+      const oc = c.getAttribute('onclick') || '';
+      if (oc.includes("'env'") && c.textContent.trim() === userProfile.environmentPref) c.classList.add('selected');
+    });
+  }
+
+  // Health cards — clear first, only highlight saved conditions
+  myHealthProfile = [];
+  document.querySelectorAll('.health-card').forEach(c => c.classList.remove('selected'));
+  if (userProfile.healthConditions && userProfile.healthConditions.length) {
+    document.querySelectorAll('.health-card').forEach(c => {
+      const label = c.querySelector('.label').innerText;
+      if (userProfile.healthConditions.includes(label)) {
+        c.classList.add('selected');
+        myHealthProfile.push(label);
+      }
+    });
+  }
+
+  validateProfileInputs();
+}
+
+function updateProfileDisplay() {
+  const name = userProfile.name || 'User';
+  const photo = userProfile.photoURL || '';
+
+  // No Google photo? Give the user their own cute, consistent avatar instead of a plain letter.
+  // Seeded by their uid (falls back to email/name) so it's the SAME cute avatar every time they log in.
+  const seed = (currentUser && currentUser.uid) || userProfile.email || name || 'guest';
+  const generatedAvatar = `https://api.dicebear.com/9.x/adventurer/svg?seed=${encodeURIComponent(seed)}&backgroundType=gradientLinear&backgroundColor=4FC8A0,F5A623,E85D75`;
+  const avatarSrc = photo || generatedAvatar;
+
+  // Home avatar button
+  const ha = document.getElementById('home-avatar');
+  if (ha) {
+    ha.style.backgroundImage = `url('${avatarSrc}')`;
+    ha.style.backgroundSize = 'cover';
+    ha.style.backgroundPosition = 'center';
+    ha.style.color = 'transparent';
+    ha.textContent = '';
+  }
+
+  // Profile page large avatar
+  const pal = document.getElementById('profile-avatar-lg');
+  if (pal) {
+    pal.style.backgroundImage = `url('${avatarSrc}')`;
+    pal.style.backgroundSize = 'cover';
+    pal.style.backgroundPosition = 'center';
+    pal.style.color = 'transparent';
+    pal.textContent = '';
+  }
+
+  // Profile page name/email
+  const pn = document.getElementById('profile-name-disp');
+  if (pn) {
+    const parts = name.split(/[\s,]+/).filter(Boolean);
+    const cleaned = parts.map(p => p.charAt(0).toUpperCase() + p.slice(1).toLowerCase());
+    pn.textContent = cleaned.join(' ');
+  }
+  const pe = document.getElementById('profile-email-disp');
+  if (pe) pe.textContent = currentUser?.email || '';
+
+  // Home greeting (Welcome / Welcome back)
+  updateHomeGreeting();
+
+  // Info table
+  const h = parseFloat(userProfile.height)||0, w = parseFloat(userProfile.weight)||0;
+  const bmi = h>0 ? (w/((h/100)**2)).toFixed(1) : '—';
+  const set = (id, val) => { const el=document.getElementById(id); if(el) el.textContent=val; };
+  set('pd-age', userProfile.age ? `${userProfile.age} ` : '—');
+  set('pd-sex', userProfile.sex || '—');
+  set('pd-height', h ? `${h} cm` : '—');
+  set('pd-weight', w ? `${w} kg` : '—');
+  set('pd-bmi', bmi);
+  set('pd-fitness', userProfile.fitnessLevel || '—');
+  set('pd-env', userProfile.environmentPref || '—');
+  const healthText = (userProfile.healthConditions && userProfile.healthConditions.length > 0 &&
+    !userProfile.healthConditions.includes('None of the above'))
+    ? userProfile.healthConditions.join(', ')
+    : 'No conditions';
+  set('pd-health', healthText);
+
+  // Fitness badge
+  const badge = document.getElementById('profile-fitness-badge');
+  if (badge) badge.textContent = userProfile.fitnessLevel ? `⚡ ${userProfile.fitnessLevel}` : '⚡ —';
+
+  // Activity goal stats
+  if (assessmentHistory.length > 0) {
+    set('pd-total-assessments', assessmentHistory.length);
+    const best = assessmentHistory.reduce((a,b) => a.score > b.score ? a : b);
+    set('pd-best-score', best.score + '%');
+    set('pd-best-activity', best.activity);
+    const avg = Math.round(assessmentHistory.reduce((s,r) => s + r.score, 0) / assessmentHistory.length);
+    set('pd-avg-score', avg + '%');
+  } else {
+    set('pd-total-assessments', '0');
+    set('pd-best-score', '—');
+    set('pd-best-activity', '—');
+    set('pd-avg-score', '—');
+  }
+
+  // Reset and re-sync the setup form so no stale data from a previous account remains
+  syncSetupForm();
+}
+
+// ─────────────────────────────────────────
+// MODAL
+// ─────────────────────────────────────────
+window.closeModal = function() {
+  const m = document.getElementById('modal-new');
+  if(m) m.classList.remove('open');
+};
+window.startFromModal = function() {
+  const sel = document.getElementById('modal-activity').value;
+  const found = ACTIVITIES.find(a=>a.name===sel);
+  if (found) { selectedActivityName=found.name; selectedActivityIcon=found.icon; }
+  closeModal();
+  requireDisclaimerThen(() => {
+    currentQuestions = getQuestionsForActivity(selectedActivityName);
+    userAnswers = new Array(currentQuestions.length).fill(0);
+    qIndex = 0;
+    const tag = document.getElementById('q-activity-tag');
+    if(tag) tag.textContent = `${selectedActivityIcon} ${selectedActivityName}`;
+    updateQuiz();
+    go('s-quiz');
+  });
+};
+
+// ─────────────────────────────────────────
+// FIREBASE
+// ─────────────────────────────────────────
+async function saveAssessmentToFirestore(rec) {
+  if (!currentUser || !window._firestoreDb) return;
+  const {doc, setDoc, getDoc} = await import('https://www.gstatic.com/firebasejs/10.8.0/firebase-firestore.js');
+  const userRef = doc(window._firestoreDb, 'users', currentUser.uid);
+  const snap = await getDoc(userRef);
+  const existing = snap.exists() ? (snap.data().assessments || []) : [];
+  existing.unshift(rec);
+  await setDoc(userRef, { assessments: existing }, { merge: true });
+}
+
+(async () => {
+  const { initializeApp } = await import('https://www.gstatic.com/firebasejs/10.8.0/firebase-app.js');
+  const { getAuth, GoogleAuthProvider, signInWithPopup, createUserWithEmailAndPassword, signInWithEmailAndPassword, signOut, updateProfile } = await import('https://www.gstatic.com/firebasejs/10.8.0/firebase-auth.js');
+  const { getFirestore, doc, setDoc, getDoc } = await import('https://www.gstatic.com/firebasejs/10.8.0/firebase-firestore.js');
+
+  const app = initializeApp({
+    apiKey:'AIzaSyAqYTVa244F2Ix0mzy27-OAcg-pee6UDTk',
+    authDomain:'weaknessfinder-4f770.firebaseapp.com',
+    projectId:'weaknessfinder-4f770',
+    storageBucket:'weaknessfinder-4f770.firebasestorage.app',
+    messagingSenderId:'352877848834',
+    appId:'1:352877848834:web:ceef24879e497852e57a1b'
+  });
+  const auth = getAuth(app);
+  const db = getFirestore(app);
+  window._firebaseAuth = auth;
+  window._firestoreDb = db;
+  const provider = new GoogleAuthProvider();
+  provider.setCustomParameters({
+  prompt: 'select_account'
+});
+
+  // Loader text
+  const lt = document.getElementById('loader-text');
+
+  async function handleAuthSuccess(user) {
+    currentUser = user;
+    if(lt) lt.textContent = 'LOADING YOUR DATA...';
+    const snap = await getDoc(doc(db, 'users', user.uid));
+    let data = {};
+    if (snap.exists()) data = snap.data();
+
+    isNewUserSession = !data.setupComplete;
+
+    if (data.setupComplete) {
+      userProfile = {
+        name: data.name || user.displayName || 'User',
+        age: data.age,
+        height: data.height,
+        weight: data.weight,
+        sex: data.sex,
+        fitnessLevel: data.fitnessLevel,
+        environmentPref: data.environmentPref,
+        healthConditions: data.healthConditions || [],
+        photoURL: data.photoURL || user.photoURL || ''
+      };
+      assessmentHistory = data.assessments || [];
+    } else {
+      // New user — start blank except for the Full Name they already typed on
+      // Sign Up (or their Google display name), so Profile Setup doesn't ask
+      // them to re-type something they just entered.
+      userProfile = {
+        name: data.name || user.displayName || '',
+        age: '',
+        height: '',
+        weight: '',
+        sex: '',
+        fitnessLevel: '',
+        environmentPref: '',
+        healthConditions: [],
+        photoURL: user.photoURL || ''
+      };
+      assessmentHistory = [];
+    }
+    updateProfileDisplay();
+    updateDashboard();
+    buildActivityGrid();
+    startSlider();
+
+    // ROUTING LOGIC:
+    // If setup is complete → go to Home Dashboard
+    // If new user → go to Profile Setup
+    setTimeout(() => {
+      if (data.setupComplete) {
+        go('s-home');
+      } else {
+        go('s-setup');
+      }
+    }, 1200);
+  }
+
+  window.loginWithGoogle = async function() {
+    go('s-loader');
+    if(lt) lt.textContent = 'SIGNING IN...';
+    try {
+      const result = await signInWithPopup(auth, provider);
+      await setDoc(doc(db,'users',result.user.uid),{
+    name: result.user.displayName,
+    email: result.user.email,
+    photoURL: result.user.photoURL,
+    lastLogin: new Date()
+    },{merge:true});
+      await handleAuthSuccess(result.user);
+    } catch(e) { showAppAlert(friendlyAuthError(e), {title:'Sign-In Failed', icon:'⚠️'}); go('s-login'); }
+  };
+
+  window.handleEmailSignUp = async function() {
+    const name = document.getElementById('signup-name').value.trim();
+    const email = document.getElementById('signup-email').value.trim();
+    const pass = document.getElementById('signup-pass').value;
+    const termsChecked = document.getElementById('terms-check')?.checked;
+    if (!name||!email||!pass) return showAppAlert('Please fill all fields!', {title:'Missing Info', icon:'📝'});
+    if (!termsChecked) return showAppAlert('Please agree to the Terms and Conditions and Privacy Policy to continue.', {title:'Agreement Required', icon:'📄'});
+    go('s-loader');
+    if(lt) lt.textContent = 'CREATING ACCOUNT...';
+    try {
+      const result = await createUserWithEmailAndPassword(auth, email, pass);
+      // Keep the Firebase Auth profile's displayName in sync with the Full
+      // Name the user just typed, so it's available anywhere we read
+      // user.displayName (e.g. re-logins) without asking again.
+      try { await updateProfile(result.user, { displayName: name }); } catch(err) {}
+      await setDoc(doc(db,'users',result.user.uid),{name, email, createdAt:new Date(), setupComplete:false, assessments:[]});
+      await handleAuthSuccess(result.user);
+    } catch(e) { showAppAlert(friendlyAuthError(e), {title:'Sign-Up Failed', icon:'⚠️'}); go('s-signup'); }
+  };
+
+  window.handleEmailLogin = async function() {
+    const email = document.getElementById('login-email').value.trim();
+    const pass = document.getElementById('login-pass').value;
+    if (!email||!pass) return showAppAlert('Enter email and password!', {title:'Missing Info', icon:'📝'});
+    go('s-loader');
+    if(lt) lt.textContent = 'LOGGING IN...';
+    try {
+      const result = await signInWithEmailAndPassword(auth, email, pass);
+      await handleAuthSuccess(result.user);
+    } catch(e) { showAppAlert(friendlyAuthError(e), {title:'Log In Failed', icon:'⚠️'}); go('s-login'); }
+  };
+
+  window.saveProfileAndContinue = async function() {
+    const name   = document.getElementById('p-name').value.trim();
+    const age    = parseInt(document.getElementById('p-age').value);
+    const height = parseFloat(document.getElementById('p-height').value);
+    const weight = parseFloat(document.getElementById('p-weight').value);
+    const sex    = document.getElementById('p-sex').value;
+    const fitEl  = document.querySelector('[onclick*="fitness"].chip.selected');
+    const fitnessLevel = fitEl ? fitEl.textContent.trim() : 'Beginner';
+    const envEl = document.querySelector('[onclick*="env"].chip.selected');
+const environmentPref = envEl ? envEl.textContent.trim() : 'No Preference';
+
+    go('s-loader');
+    if(lt) lt.textContent = 'SAVING PROFILE...';
+    try {
+      if (currentUser) {
+        await setDoc(doc(db,'users',currentUser.uid),{
+          name, age, height, weight, sex, fitnessLevel,environmentPref,
+          healthConditions: myHealthProfile,
+          setupComplete: true,
+          lastUpdated: new Date()
+        },{merge:true});
+      }
+      userProfile = { name, age, height, weight, sex, fitnessLevel, environmentPref, healthConditions: myHealthProfile, photoURL: currentUser?.photoURL || '' };
+      // isNewUserSession stays true — this is their first arrival at Home
+      updateProfileDisplay();
+      buildActivityGrid();
+      startSlider();
+      setTimeout(() => go('s-home'), 1000);
+    } catch(e) { showAppAlert('Error: '+e.message, {title:'Save Failed', icon:'⚠️'}); go('s-setup'); }
+  };
+
+ // ── CUSTOM LOGOUT MODAL CONTROLLER ──
+window.handleLogout = function() {
+    // Ipakita ang custom modal sa loob ng phone frame sa halip na browser alert
+    const modal = document.getElementById('logout-modal');
+    if (modal) modal.classList.add('open');
+};
+
+window.closeLogoutModal = function() {
+    const modal = document.getElementById('logout-modal');
+    if (modal) modal.classList.remove('open');
+};
+
+window.confirmLogoutAction = async function() {
+    closeLogoutModal();
+    
+    // 1. Isagawa ang totoong Firebase signOut
+    try { 
+        if (window._firebaseAuth) {
+            const { signOut } = await import('https://www.gstatic.com/firebasejs/10.8.0/firebase-auth.js');
+            await signOut(window._firebaseAuth); 
+        }
+    } catch(e) { console.error(e); }
+
+    // 2. Reset app state
+    currentUser = null;
+    userProfile = {};
+    assessmentHistory = [];
+    myHealthProfile = [];
+    isNewUserSession = false;
+    disclaimerAcknowledgedThisSession = false;
+
+    // 3. BURAHIN ANG LAHAT NG FORMS (AUTH + PROFILE)
+    const allInputIds = [
+        'login-email', 'login-pass',      // Log In fields
+        'signup-name', 'signup-email', 'signup-pass', // Sign Up fields
+        'p-name', 'p-age', 'p-height', 'p-weight'     // Profile Setup fields
+    ];
+
+    allInputIds.forEach(id => {
+        const el = document.getElementById(id);
+        if (el) el.value = '';
+    });
+
+    // Reset Dropdown
+    const ps = document.getElementById('p-sex'); 
+    if (ps) ps.value = 'Select gender';
+
+    // 4. Linisin ang napiling chips at health cards
+    document.querySelectorAll('.chip.selected').forEach(chip => chip.classList.remove('selected'));
+    document.querySelectorAll('.health-card.selected').forEach(card => card.classList.remove('selected'));
+
+    // 5. I-reset ang password eye toggles pabalik sa hidden mode
+    ['login-pass', 'signup-pass'].forEach(id => {
+        const input = document.getElementById(id);
+        if (input) input.type = 'password';
+    });
+    document.querySelectorAll('.pw-eye').forEach(btn => btn.textContent = '👁️');
+
+    // Reset the Terms & Conditions checkbox / Create Account gate
+    const tc = document.getElementById('terms-check');
+    if (tc) tc.checked = false;
+    syncTermsCheckbox();
+
+    if (typeof validateProfileInputs === 'function') validateProfileInputs();
+    
+    // 6. Babalik sa Splash Screen (Malinis na lahat!)
+    go('s-splash');
+};
+
+  // On page load, build grid immediately so it's ready
+  buildActivityGrid();
+})();
+</script>
+</body>
+</html>
